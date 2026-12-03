@@ -26,8 +26,10 @@ python baseline.py        # random forest baseline + γραφήματα στο r
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/01_baseline_rul.ipynb)
 
-Το notebook `notebooks/01_baseline_rul.ipynb` κάνει βήμα-βήμα το baseline: φόρτωση δεδομένων,
-υπολογισμός RUL, επιλογή αισθητήρων, εκπαίδευση και δοκιμή.
+1. `notebooks/01_baseline_rul.ipynb`: baseline πρόβλεψης RUL (φόρτωση δεδομένων, υπολογισμός RUL,
+   επιλογή αισθητήρων, εκπαίδευση και δοκιμή).
+2. `notebooks/02_line_simulation.ipynb`: προσομοίωση της γραμμής παραγωγής με SimPy
+   ([άνοιγμα στο Colab](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/02_line_simulation.ipynb)).
 
 ## Δομή
 
@@ -43,7 +45,7 @@ reports/figures/ γραφήματα για την αναφορά
 
 - [x] Φόρτωση δεδομένων και RUL
 - [x] Baseline random forest
-- [ ] Προσομοίωση γραμμής (SimPy)
+- [x] Προσομοίωση γραμμής (SimPy), πρώτη εκδοχή
 - [ ] LSTM / 1D-CNN
 - [ ] SHAP
 - [ ] Απόφαση συντήρησης και σύγκριση σεναρίων

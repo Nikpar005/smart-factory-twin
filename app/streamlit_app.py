@@ -4,6 +4,7 @@
 Σε κάθε κύκλο το twin εκτιμά την RUL κάθε σταθμού, προσομοιώνει την επίπτωση μιας στάσης στη γραμμή (SimPy),
 προτείνει σειρά συντήρησης και εξηγεί την εκτίμηση (SHAP).
 """
+import base64
 import sys
 import time
 from pathlib import Path
@@ -23,7 +24,7 @@ st.set_page_config(page_title="Smart Factory Twin", page_icon="🏭", layout="wi
 
 DEFAULT_SENSORS = ["s11", "s4", "s12", "s7", "s9"]
 WARN_MARGIN = 20  # η προειδοποίηση ξεκινά WARN_MARGIN κύκλους πάνω από το κατώφλι θ
-COLORS = {"alarm": "#dc2626", "warn": "#f59e0b", "ok": "#16a34a", "maint": "#2563eb"}
+SENSOR_COLORS = ["#3B82F6", "#22D3EE", "#A78BFA", "#94A3B8", "#E2E8F0"]  # χωρίς πράσινο, κεχριμπαρί, κόκκινο
 LEVEL_RANK = {"alarm": 0, "warn": 1, "ok": 2, "maint": 3}
 LEVEL_LABEL = {"alarm": "Συναγερμός", "warn": "Προειδοποίηση", "ok": "Κανονικά", "maint": "Σε συντήρηση"}
 RECENT_H = 10  # παράθυρο (ώρες) για τα στατιστικά ροής της γραμμής
@@ -123,8 +124,144 @@ def baseline_trajectory(horizon):
 
 test, rul_final, features, model, explainer, lo, hi = load_model()
 
+# ---------------- Εμφάνιση (θέμα βιομηχανικού HMI) ----------------
+CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+:root{--bg:#0B1018;--panel:#131B26;--panel2:#18222F;--line:#243041;--text:#E6EAF0;--muted:#8A97A8;--primary:#3B82F6;
+--ok:#22C55E;--warn:#F59E0B;--alarm:#EF4444;--maint:#22D3EE;}
+html,body,.stApp,[data-testid="stAppViewContainer"]{background:var(--bg)!important;font-family:'Inter',system-ui,sans-serif!important;color:var(--text)}
+.block-container{padding:1.1rem 1.6rem 3rem!important;max-width:1560px}
+[data-testid="stSidebar"]{background:var(--panel)!important;border-right:1px solid var(--line)}
+[data-testid="stSidebar"] [data-testid="stExpander"]{border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+[data-testid="stSidebar"] [data-testid="stExpander"] summary{font-size:13px;font-weight:600;letter-spacing:.02em}
+header[data-testid="stHeader"]{background:transparent}
+h1,h2,h3{font-family:'Inter',sans-serif!important;letter-spacing:0!important}
+[data-testid="stTabs"] [data-baseweb="tab-list"]{gap:2px;border-bottom:1px solid var(--line)}
+[data-testid="stTabs"] button[data-baseweb="tab"]{font-size:13px;font-weight:500;color:var(--muted);padding:8px 14px}
+[data-testid="stTabs"] button[aria-selected="true"]{color:var(--text)}
+[data-testid="stTabs"] [data-baseweb="tab-highlight"]{background:var(--primary)!important;height:2px}
+.stHtml:has(> style), .stHtml:has(style){height:0;margin:0;padding:0}
+.topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.brand{font-size:19px;font-weight:600;letter-spacing:.01em}
+.brand-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{font-size:11px;font-weight:500;color:#B6C2D2;border:1px solid var(--line);background:var(--panel);padding:4px 9px;border-radius:4px;white-space:nowrap}
+.chip-sim{color:#9CC1FF;border-color:#2B4C86;background:#10223F}
+.chip-off{color:var(--muted)}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:6px 0 12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line);border-radius:6px;padding:10px 14px 11px;min-width:0}
+.kpi-ok{border-left-color:var(--ok)}.kpi-warn{border-left-color:var(--warn)}.kpi-alarm{border-left-color:var(--alarm)}.kpi-maint{border-left-color:var(--maint)}.kpi-info{border-left-color:var(--primary)}
+.kl{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);line-height:1.25}
+.kv{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:26px;font-weight:600;line-height:1.25;margin-top:4px;white-space:nowrap}
+.kv.kt{font-family:'Inter',sans-serif;font-size:20px}
+.ku{font-family:'Inter',sans-serif;font-size:12px;font-weight:500;color:var(--muted);margin-left:6px}
+.ks{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.35}
+.callout{border:1px solid var(--line);border-left:4px solid var(--muted);background:var(--panel);border-radius:6px;padding:10px 14px;margin:2px 0 12px;font-size:14px;line-height:1.45}
+.callout b{font-weight:600}
+.co-ok{border-left-color:var(--ok)}.co-warn{border-left-color:var(--warn)}.co-alarm{border-left-color:var(--alarm)}.co-maint{border-left-color:var(--maint)}.co-info{border-left-color:var(--primary)}
+.sec{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:14px 0 8px}
+.line{display:flex;align-items:stretch;margin:4px 0 10px}
+.mach{flex:1 1 0;min-width:0;background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--muted);border-radius:6px;padding:12px 14px}
+.mach.focus{outline:1px solid var(--primary);outline-offset:1px}
+.m-ok{border-top-color:var(--ok)}.m-warn{border-top-color:var(--warn)}.m-alarm{border-top-color:var(--alarm)}.m-maint{border-top-color:var(--maint)}
+.mh{display:flex;align-items:center;gap:9px}
+.mh img{width:26px;height:26px;flex:0 0 26px}
+.mn{font-size:14px;font-weight:600;line-height:1.2}
+.mid{font-size:11px;color:var(--muted)}
+.st{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
+.d-ok{background:var(--ok)}.d-warn{background:var(--warn)}.d-alarm{background:var(--alarm);animation:blink 1.4s steps(2,start) infinite}.d-maint{background:var(--maint)}
+.t-ok{color:var(--ok)}.t-warn{color:var(--warn)}.t-alarm{color:var(--alarm)}.t-maint{color:var(--maint)}
+@keyframes blink{to{visibility:hidden}}
+.rul{margin-top:12px;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.rul .st{align-self:center}
+.rul .n{font-family:'IBM Plex Mono',monospace;font-size:30px;font-weight:600;line-height:1}
+.rul .u{font-size:12px;color:var(--muted)}
+.bar{position:relative;height:8px;background:#0B1018;border:1px solid var(--line);border-radius:2px;margin-top:10px}
+.bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:1px;display:block}
+.bar>b{position:absolute;top:-4px;bottom:-4px;width:1px;background:#C9D3E0;opacity:.7}
+.bf-ok{background:var(--ok)}.bf-warn{background:var(--warn)}.bf-alarm{background:var(--alarm)}.bf-maint{background:var(--maint)}
+.bl{display:flex;justify-content:space-between;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);margin-top:4px}
+.mf{font-size:11px;color:var(--muted);margin-top:8px;display:flex;justify-content:space-between;gap:8px}
+.conn{flex:0 0 34px;position:relative}
+.conn::before{content:"";position:absolute;left:3px;right:10px;top:50%;height:2px;background:#3A4A60;margin-top:-1px}
+.conn::after{content:"";position:absolute;right:3px;top:50%;margin-top:-5px;border-left:7px solid #3A4A60;border-top:5px solid transparent;border-bottom:5px solid transparent}
+@media(max-width:900px){.block-container{padding-top:3.4rem!important}.line{flex-direction:column}.conn{flex:0 0 30px;width:34px;align-self:center;transform:rotate(90deg)}.kv{font-size:22px}}
+.al-h,.al-c{font-size:12.5px;padding:7px 4px;line-height:1.35}
+.al-h{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:1px solid var(--line)}
+.al-c{border-bottom:1px solid #1B2634}
+.al-m{font-family:'IBM Plex Mono',monospace}
+.sev{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.04em}
+.ackd{color:var(--muted);font-size:11px}
+.sbnote{font-size:11.5px;color:var(--muted);line-height:1.45;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:8px 10px;margin:6px 0 10px}
+[data-testid="stRadio"] label p{font-size:13px}
+[data-testid="stDataFrame"]{border:1px solid var(--line);border-radius:6px}
+.stButton button{border-radius:4px;font-size:12.5px;font-weight:500}
+</style>
+"""
+KIOSK_CSS = """<style>
+header[data-testid="stHeader"],[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"],[data-testid="stToolbar"]{display:none!important}
+.block-container{padding-top:.6rem!important;max-width:none!important}
+</style>"""
+
+ICONS = {  # εικονίδια γραμμής 24x24 (SVG ως εικόνα δεδομένων)
+    "Κοπή": '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3M21.5 12h-3M12 21.5v-3M2.5 12h3M5.3 5.3l2 2M18.7 5.3l-2 2M18.7 18.7l-2-2M5.3 18.7l2-2"/>',
+    "Συναρμολόγηση": '<path d="M4 21h9M8.5 21v-6l5.5-6.5 4.5 3.5"/><circle cx="8.5" cy="15" r="1.4"/><circle cx="14" cy="8.5" r="1.4"/><path d="M18.5 12l2.2-2M18.5 12l2.2 2.2"/>',
+    "Έλεγχος": '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/><path d="M7.8 10.6l2 2 3.2-3.8"/>',
+    "Συσκευασία": '<path d="M3 7.5l9-4 9 4v9l-9 4-9-4z"/><path d="M3 7.5l9 4 9-4M12 11.5v9"/>',
+}
+
+
+def icon_uri(name):
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#9FB0C5" '
+           f'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{ICONS[name]}</svg>')
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
+def kpi(label, value, unit="", sub="", level="", text=False):
+    cls = f" kpi-{level}" if level else ""
+    vcls = "kv kt" if text else "kv"
+    u = f'<span class="ku">{unit}</span>' if unit else ""
+    s = f'<div class="ks">{sub}</div>' if sub else ""
+    return f'<div class="kpi{cls}"><div class="kl">{label}</div><div class="{vcls}">{value}{u}</div>{s}</div>'
+
+
+def kpi_row(items):
+    st.html('<div class="kpi-grid">' + "".join(items) + "</div>")
+
+
+def callout(level, text):
+    st.html(f'<div class="callout co-{level}">{text}</div>')
+
+
+def section(text):
+    st.html(f'<div class="sec">{text}</div>')
+
+
+def style_fig(fig, height=320):
+    fig.update_layout(template="plotly_dark", paper_bgcolor="#131B26", plot_bgcolor="#131B26", height=height,
+                      font=dict(family="Inter, sans-serif", color="#C9D3E0", size=12),
+                      title=dict(font=dict(size=14, color="#E6EAF0"), x=0.01), margin=dict(t=44, b=34, l=52, r=18),
+                      legend=dict(orientation="h", y=-0.22, font=dict(size=11)))
+    fig.update_xaxes(gridcolor="#1F2A3A", zeroline=False, linecolor="#243041", tickfont=dict(family="IBM Plex Mono, monospace", size=11))
+    fig.update_yaxes(gridcolor="#1F2A3A", zeroline=False, linecolor="#243041", tickfont=dict(family="IBM Plex Mono, monospace", size=11))
+    return fig
+
+
+def show(fig, height=320):
+    st.plotly_chart(style_fig(fig, height), width="stretch", theme=None)
+
+
 # ---------------- Πλευρική στήλη ----------------
-st.sidebar.title("Smart Factory Twin")
+if "kiosk" not in st.session_state:
+    st.session_state.kiosk = st.query_params.get("kiosk") == "1"
+kiosk = st.session_state.kiosk
+st.html(CSS + (KIOSK_CSS if kiosk else ""))
+
+st.sidebar.markdown("#### Smart Factory Twin")
+st.sidebar.html('<div class="sbnote"><b>Κατάσταση: προσομοίωση.</b> Δεν υπάρχει σύνδεση με φυσικές μηχανές. '
+                'Τα δεδομένα είναι αναπαραγωγή NASA C-MAPSS και οι εντολές συντήρησης προσομοιώνονται.</div>')
 all_units = sorted(test["unit"].unique())
 lengths = test.groupby("unit")["cycle"].max()
 
@@ -140,17 +277,17 @@ with st.sidebar.expander("Μηχανή ανά σταθμό", expanded=False):
     for name in STATIONS:
         assign[name] = st.selectbox(name, all_units, index=all_units.index(defaults[name]), key=f"unit_{name}")
 
-st.sidebar.markdown("### Απόφαση")
-theta = st.sidebar.slider("Κατώφλι συντήρησης θ (κύκλοι RUL)", 5, 60, 11,
-                          help="Συντήρηση όταν η εξομαλυμένη εκτίμηση RUL πέσει κάτω από το θ.")
+with st.sidebar.expander("Κατώφλι συντήρησης", expanded=True):
+    theta = st.slider("Κατώφλι θ (κύκλοι RUL)", 5, 60, 11,
+                      help="Συντήρηση όταν η εξομαλυμένη εκτίμηση RUL πέσει κάτω από το θ.")
 
-st.sidebar.markdown("### Παραδοχές κόστους")
-repair_fail = st.sidebar.number_input("Επισκευή βλάβης (€)", 0, 100000, 3000, step=500)
-repair_maint = st.sidebar.number_input("Προγραμματισμένη συντήρηση (€)", 0, 100000, 500, step=100)
-delay_cost = st.sidebar.number_input("Κόστος καθυστέρησης (€ ανά προϊόν-ώρα)", 0.0, 100.0, 4.0, step=0.5)
-down_fail = st.sidebar.slider("Διάρκεια στάσης λόγω βλάβης (ώρες)", 1, 24, 8)
-down_maint = st.sidebar.slider("Διάρκεια προγραμματισμένης στάσης (ώρες)", 1, 12, 2)
-st.sidebar.caption("Τα κόστη και οι χρόνοι είναι παραδοχές, όχι μετρήσεις.")
+with st.sidebar.expander("Παραδοχές κόστους", expanded=False):
+    repair_fail = st.number_input("Επισκευή βλάβης (€)", 0, 100000, 3000, step=500)
+    repair_maint = st.number_input("Προγραμματισμένη συντήρηση (€)", 0, 100000, 500, step=100)
+    delay_cost = st.number_input("Κόστος καθυστέρησης (€ ανά προϊόν-ώρα)", 0.0, 100.0, 4.0, step=0.5)
+    down_fail = st.slider("Διάρκεια στάσης λόγω βλάβης (ώρες)", 1, 24, 8)
+    down_maint = st.slider("Διάρκεια προγραμματισμένης στάσης (ώρες)", 1, 12, 2)
+    st.caption("Τα κόστη και οι χρόνοι είναι παραδοχές, όχι μετρήσεις.")
 
 # ---------------- Υπολογισμοί που δεν εξαρτώνται από τον χρόνο ----------------
 engs = {s: test[test["unit"] == assign[s]].reset_index(drop=True) for s in STATIONS}
@@ -174,13 +311,20 @@ if "focus" not in st.session_state:
     st.session_state.focus = qf if qf in STATIONS else "Συναρμολόγηση"
 
 # ---------------- Κεφαλίδα ----------------
-st.title("Smart Factory Twin")
-st.caption("Προβλεπτικό και συνταγογραφικό ψηφιακό δίδυμο μιας γραμμής παραγωγής τεσσάρων σταθμών. Κάθε σταθμός έχει "
-           "δική του μηχανή. Τα δεδομένα είναι NASA C-MAPSS (προσομοίωση) και αναπαράγονται κύκλο προς κύκλο.")
+h1, h2 = st.columns([5, 2], vertical_alignment="center")
+h1.html('<div class="topbar" style="border:0;margin:0;padding:0"><div><div class="brand">Smart Factory Twin</div>'
+        '<div class="brand-sub">Παρακολούθηση γραμμής παραγωγής και προβλεπτική συντήρηση</div></div>'
+        '<div class="chips"><span class="chip chip-sim">● ΠΡΟΣΟΜΟΙΩΣΗ</span>'
+        '<span class="chip">Πηγή δεδομένων: αναπαραγωγή NASA C-MAPSS</span>'
+        '<span class="chip chip-off">○ Σύνδεση με φυσικές μηχανές: καμία</span>'
+        '<span class="chip">Εντολές: προσομοιωμένες</span></div></div>')
+h2.toggle("Πλήρης οθόνη HMI", key="kiosk", help="Κρύβει την πλευρική στήλη και δείχνει μόνο την οθόνη του χειριστή. "
+          "Για πλήρη οθόνη του browser πάτα F11.")
+st.html('<div style="border-bottom:1px solid #243041;margin:6px 0 10px"></div>')
 
 cfg = dict(assign=assign, engs=engs, last=last, Tmax=Tmax, theta=theta, cost_m=cost_m, cost_f=cost_f,
            extra_m=extra_m, extra_f=extra_f, down_maint=down_maint, down_fail=down_fail,
-           repair_maint=repair_maint, repair_fail=repair_fail, delay_cost=delay_cost)
+           repair_maint=repair_maint, repair_fail=repair_fail, delay_cost=delay_cost, kiosk=kiosk)
 
 
 def station_state(s, T, cfg, orders):
@@ -189,14 +333,13 @@ def station_state(s, T, cfg, orders):
     eng, n = cfg["engs"][s], cfg["last"][s]
     shift = cfg["Tmax"] - n
     mine = [(t0, d) for (st_, t0, d) in orders if st_ == s and t0 <= T]
-    maint, restart = False, None
+    maint = False
     if mine:
         t0, d = max(mine)
         if T < t0 + d:
             maint, c = True, int(np.clip(t0 - shift, 1, n))  # η μηχανή έχει σταματήσει: δείχνει την τελευταία εκτίμηση
         else:
-            restart = t0 + d
-            c = int(np.clip(T - restart + 1, 1, n))
+            c = int(np.clip(T - (t0 + d) + 1, 1, n))
     else:
         c = int(np.clip(T - shift, 1, n))
     est = float(eng["pred_smooth"].iloc[c - 1])
@@ -209,16 +352,42 @@ def priority_table(states, cfg):
     rows = []
     for st_ in states.values():
         s = st_["station"]
-        saving = cfg["cost_f"][s] - cfg["cost_m"][s]
-        rows.append(dict(s=s, st=st_, saving=saving))
+        rows.append(dict(s=s, st=st_, saving=cfg["cost_f"][s] - cfg["cost_m"][s]))
     rows.sort(key=lambda r: (LEVEL_RANK[r["st"]["level"]], -r["saving"], r["st"]["est"]))
     return rows
+
+
+def machine_card(sd, theta, focus):
+    lv = sd["level"]
+    maint = lv == "maint"
+    pct = 0 if maint else max(0.0, min(100.0, sd["est"] / RUL_CAP * 100))
+    rul = "—" if maint else f"{sd['est']:.0f}"
+    foc = " focus" if sd["station"] == focus else ""
+    return (f'<div class="mach m-{lv}{foc}"><div class="mh"><img src="{icon_uri(sd["station"])}" alt="">'
+            f'<div><div class="mn">{sd["station"]}</div><div class="mid">Κινητήρας {sd["unit"]}</div></div>'
+            f'</div>'
+            f'<div class="rul"><span class="n">{rul}</span><span class="u">κύκλοι RUL</span>'
+            f'<div class="st t-{lv}"><span class="dot d-{lv}"></span>{LEVEL_LABEL[lv]}</div></div>'
+            f'<div class="bar"><i class="bf-{lv}" style="width:{pct:.1f}%"></i>'
+            f'<b style="left:{theta / RUL_CAP * 100:.1f}%"></b><b style="left:{(theta + WARN_MARGIN) / RUL_CAP * 100:.1f}%"></b></div>'
+            f'<div class="bl"><span>0</span><span>θ {theta}</span><span>{theta + WARN_MARGIN}</span><span>{RUL_CAP}</span></div>'
+            f'<div class="mf"><span>Κύκλος {sd["cycle"]} / {sd["n"]}</span>'
+            f'<span>Πραγματική RUL {sd["true"]}</span></div></div>')
+
+
+def line_view(states):
+    parts = []
+    for i, s in enumerate(STATIONS):
+        parts.append(machine_card(states[s], cfg["theta"], st.session_state.focus))
+        if i < 3:
+            parts.append('<div class="conn"></div>')
+    st.html('<div class="line">' + "".join(parts) + "</div>")
 
 
 @st.fragment
 def live_view(cfg):
     """Το κεντρικό μέρος του dashboard. Ως fragment ανανεώνεται μόνο του κατά την αναπαραγωγή."""
-    Tmax, theta = cfg["Tmax"], cfg["theta"]
+    Tmax, theta, kiosk = cfg["Tmax"], cfg["theta"], cfg["kiosk"]
     # Η προώθηση του χρόνου γίνεται ΠΡΙΝ δημιουργηθούν τα widgets (το Streamlit δεν επιτρέπει αλλαγή μετά)
     if st.session_state.pop("advance", False):
         if st.session_state.T < Tmax:
@@ -226,7 +395,7 @@ def live_view(cfg):
         else:
             st.session_state.play = False
 
-    c1, c2, c3 = st.columns([4, 2, 2])
+    c1, c2, c3 = st.columns([4, 2, 2], vertical_alignment="bottom")
     c1.slider("Χρόνος (κύκλοι λειτουργίας)", 1, Tmax, key="T")
     c2.toggle("Αναπαραγωγή «ζωντανά»", key="play")
     speed = c3.select_slider("Ταχύτητα", options=["αργά", "κανονικά", "γρήγορα"], value="κανονικά")
@@ -239,246 +408,255 @@ def live_view(cfg):
     n_warn = sum(r["st"]["level"] == "warn" for r in ranking)
     in_maint = [r["s"] for r in ranking if r["st"]["level"] == "maint"]
 
-    focus = st.radio("Σταθμός εστίασης (τα νούμερα παρακάτω και οι καρτέλες «Σταθμός εστίασης» και «Γιατί»)", STATIONS, key="focus", horizontal=True)
+    if not kiosk:
+        st.radio("Σταθμός εστίασης (για τα στοιχεία παρακάτω και τις καρτέλες «Σταθμός εστίασης» και «Γιατί»)",
+                 STATIONS, key="focus", horizontal=True)
+    focus = st.session_state.focus
     fs = states[focus]
 
-    k1, k2, k3, k4, k5 = st.columns(5)
-    k1.metric("Χρόνος", f"{T} / {Tmax}")
-    k2.metric("Εκτιμώμενη RUL", f"{fs['est']:.0f} κύκλοι", help=f"Σταθμός εστίασης: {focus}")
-    k3.metric("Πραγματική RUL", f"{fs['true']} κύκλοι", help=f"Σταθμός εστίασης: {focus}. Γνωστή μόνο επειδή τα δεδομένα είναι "
-              "ιστορικά. Σε πραγματική λειτουργία δεν θα ήταν διαθέσιμη. Έχει άνω όριο 125.")
-    k4.metric("Σφάλμα εκτίμησης", f"{fs['est'] - fs['true']:+.0f} κύκλοι")
-    k5.metric("Συναγερμοί / προειδοπ.", f"{n_alarm} / {n_warn}")
+    kpi_row([
+        kpi("Χρόνος λειτουργίας", f"{T}", f"/ {Tmax} κύκλοι", level="info"),
+        kpi(f"Εκτιμώμενη RUL · {focus}", "—" if fs["level"] == "maint" else f"{fs['est']:.0f}", "κύκλοι",
+            LEVEL_LABEL[fs["level"]], level=fs["level"]),
+        kpi(f"Πραγματική RUL · {focus}", f"{fs['true']}", "κύκλοι",
+            "Γνωστή μόνο επειδή τα δεδομένα είναι ιστορικά (άνω όριο 125)"),
+        kpi("Σφάλμα εκτίμησης", f"{fs['est'] - fs['true']:+.0f}", "κύκλοι", "εκτίμηση − πραγματική"),
+        kpi("Συναγερμοί", f"{n_alarm}", "", f"{n_warn} προειδοποιήσεις · {len(in_maint)} σε συντήρηση",
+            level="alarm" if n_alarm else "warn" if n_warn else "ok"),
+    ])
 
     first = ranking[0]
     if in_maint:
-        st.info(f"Σε συντήρηση τώρα: {', '.join(in_maint)}. Η γραμμή δέχεται την επίπτωση της στάσης (δες την καρτέλα «HMI γραμμής»).")
+        callout("maint", f"<b>Σε συντήρηση τώρα: {', '.join(in_maint)}.</b> Η γραμμή δέχεται την επίπτωση της στάσης "
+                         f"(δες «Η γραμμή τώρα» στην οθόνη HMI).")
     if n_alarm:
         names = ", ".join(r["s"] for r in ranking if r["st"]["level"] == "alarm")
-        st.error(f"**Σύσταση: προγραμματισμένη συντήρηση τώρα: {names}.** Πρώτα ο σταθμός **{first['s']}**: "
-                 f"κόστος συντήρησης {cfg['cost_m'][first['s']]:,.0f} € αντί για {cfg['cost_f'][first['s']]:,.0f} € "
-                 f"σε περίπτωση βλάβης (εξοικονόμηση {first['saving']:,.0f} €).".replace(",", "."))
+        callout("alarm", f"<b>Σύσταση: προγραμματισμένη συντήρηση τώρα: {names}.</b> Πρώτα ο σταθμός <b>{first['s']}</b>: "
+                         f"κόστος συντήρησης {cfg['cost_m'][first['s']]:,.0f} € αντί για {cfg['cost_f'][first['s']]:,.0f} € "
+                         f"σε περίπτωση βλάβης (εξοικονόμηση {first['saving']:,.0f} €).".replace(",", "."))
     elif n_warn:
         names = ", ".join(r["s"] for r in ranking if r["st"]["level"] == "warn")
-        st.warning(f"**Προειδοποίηση: προγραμματίστε συντήρηση σύντομα: {names}.** Κανένας σταθμός δεν έχει φτάσει "
-                   f"ακόμα στο κατώφλι ({theta} κύκλοι).")
+        callout("warn", f"<b>Προειδοποίηση: προγραμματίστε συντήρηση σύντομα: {names}.</b> Κανένας σταθμός δεν έχει "
+                        f"φτάσει ακόμα στο κατώφλι ({theta} κύκλοι).")
     else:
-        st.success("**Σύσταση: συνέχιση λειτουργίας.** Όλοι οι σταθμοί είναι πάνω από το κατώφλι προειδοποίησης.")
+        callout("ok", "<b>Σύσταση: συνέχιση λειτουργίας.</b> Όλοι οι σταθμοί είναι πάνω από το κατώφλι προειδοποίησης.")
 
-    tab_hmi, tab_st, tab_shap, tab_prio, tab_cost, tab_about = st.tabs(
-        ["HMI γραμμής", "Σταθμός εστίασης", "Γιατί (SHAP)", "Προτεραιότητα και σενάρια", "Κόστος και στρατηγικές", "Σχετικά"])
+    def render_hmi():
+        line_view(states)
 
-    # ---------------- HMI γραμμής ----------------
-    with tab_hmi:
-        sch = go.Figure()
-        for i, s in enumerate(STATIONS):
+        # Ιστορικό RUL ανά σταθμό
+        cols = st.columns(4)
+        for col, s in zip(cols, STATIONS):
             sd = states[s]
-            x0 = 20 + i * 210
-            sch.add_shape(type="rect", x0=x0, x1=x0 + 170, y0=30, y1=130, fillcolor=COLORS[sd["level"]],
-                          line=dict(color="#111827" if s == focus else COLORS[sd["level"]], width=5 if s == focus else 1),
-                          layer="below")
-            sch.add_annotation(x=x0 + 85, y=100, text=f"<b>{s}</b>", showarrow=False, font=dict(color="white", size=16))
-            sch.add_annotation(x=x0 + 85, y=76, text="σε συντήρηση" if sd["level"] == "maint" else f"RUL {sd['est']:.0f} κύκλοι",
-                               showarrow=False, font=dict(color="white", size=14))
-            sch.add_annotation(x=x0 + 85, y=52, text=f"κινητήρας {sd['unit']} · {LEVEL_LABEL[sd['level']]}",
-                               showarrow=False, font=dict(color="white", size=11))
-            if i < 3:
-                sch.add_annotation(x=x0 + 210, y=80, ax=x0 + 172, ay=80, xref="x", yref="y", axref="x", ayref="y",
-                                   showarrow=True, arrowhead=2, arrowwidth=3, arrowcolor="#9ca3af", text="")
-        sch.update_xaxes(visible=False, range=[0, 860])
-        sch.update_yaxes(visible=False, range=[15, 150])
-        sch.update_layout(height=190, margin=dict(t=10, b=5, l=5, r=5), plot_bgcolor="rgba(0,0,0,0)",
-                          paper_bgcolor="rgba(0,0,0,0)")
-        st.plotly_chart(sch, width="stretch")
-        st.caption("Γραμμή παραγωγής: ροή προϊόντων από αριστερά προς τα δεξιά. Το μαύρο περίγραμμα δείχνει τον σταθμό εστίασης.")
+            past = sd["eng"].iloc[:sd["cycle"]]
+            f = go.Figure(go.Scatter(x=past["cycle"], y=past["pred_smooth"], mode="lines", line=dict(color="#3B82F6", width=2)))
+            f.add_hline(y=theta, line_color="#EF4444", line_dash="dash", line_width=1)
+            f.add_hline(y=theta + WARN_MARGIN, line_color="#F59E0B", line_dash="dot", line_width=1)
+            f.update_layout(title=dict(text=f"{s}: ιστορικό RUL", font=dict(size=12)), showlegend=False)
+            f.update_xaxes(range=[1, sd["n"]], title=None)
+            f.update_yaxes(range=[0, 135], title=None)
+            with col:
+                show(f, 170)
 
-        fig = go.Figure()
-        for i, s in enumerate(STATIONS):
-            sd = states[s]
-            fig.add_trace(go.Indicator(
-                mode="gauge+number", value=sd["est"], number={"suffix": " κ.", "font": {"size": 28}},
-                title={"text": s, "font": {"size": 15}},
-                domain={"x": [i / 4 + 0.01, (i + 1) / 4 - 0.01], "y": [0, 1]},
-                gauge={"axis": {"range": [0, RUL_CAP]}, "bar": {"color": "#111827"},
-                       "steps": [{"range": [0, theta], "color": "#fca5a5"},
-                                 {"range": [theta, theta + WARN_MARGIN], "color": "#fde68a"},
-                                 {"range": [theta + WARN_MARGIN, RUL_CAP], "color": "#bbf7d0"}],
-                       "threshold": {"line": {"color": "#dc2626", "width": 4}, "value": theta}}))
-        fig.update_layout(height=230, margin=dict(t=50, b=10, l=20, r=20))
-        st.plotly_chart(fig, width="stretch")
-
+        # Η γραμμή τώρα
         traj = line_trajectory(tuple(orders), Tmax)
         base_t = baseline_trajectory(Tmax)
-        st.markdown("**Η γραμμή τώρα** (προσομοίωση SimPy με τις εντολές συντήρησης που έχεις δώσει, σε σύγκριση "
-                    "με γραμμή χωρίς στάσεις)")
+        section("Η γραμμή τώρα · προσομοίωση SimPy με τις εντολές συντήρησης που έχεις δώσει, σε σύγκριση με γραμμή χωρίς στάσεις")
         q_now = {s_: traj["queues"][s_][T] for s_ in STATIONS}
         worst = max(q_now, key=q_now.get)
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Προϊόντα στη γραμμή", f"{traj['wip'][T]:.0f}", f"{traj['wip'][T] - base_t['wip'][T]:+.0f} σε σχέση με χωρίς στάση",
-                  delta_color="inverse")
         fr, fb = traj["flow_recent"][T], base_t["flow_recent"][T]
-        m2.metric(f"Μέσος χρόνος στη γραμμή ({RECENT_H} ώρες)", "—" if np.isnan(fr) else f"{fr * 60:.0f} λεπτά",
-                  None if (np.isnan(fr) or np.isnan(fb)) else f"{(fr - fb) * 60:+.0f} λεπτά", delta_color="inverse")
-        m3.metric(f"Παραγωγή ({RECENT_H} ώρες)", f"{traj['done_recent'][T]:.1f} /ώρα",
-                  f"{traj['done_recent'][T] - base_t['done_recent'][T]:+.1f}")
-        m4.metric("Μεγαλύτερη ουρά", f"{q_now[worst]:.0f} προϊόντα", worst, delta_color="off")
+        d_wip = traj["wip"][T] - base_t["wip"][T]
+        d_flow = "" if (np.isnan(fr) or np.isnan(fb)) else f"{(fr - fb) * 60:+.0f} λεπτά έναντι χωρίς στάση"
+        kpi_row([
+            kpi("Προϊόντα στη γραμμή", f"{traj['wip'][T]:.0f}", "", f"{d_wip:+.0f} έναντι χωρίς στάση", level="info"),
+            kpi(f"Μέσος χρόνος στη γραμμή ({RECENT_H} ώρες)", "—" if np.isnan(fr) else f"{fr * 60:.0f}", "λεπτά", d_flow),
+            kpi(f"Παραγωγή ({RECENT_H} ώρες)", f"{traj['done_recent'][T]:.1f}", "προϊόντα/ώρα",
+                f"{traj['done_recent'][T] - base_t['done_recent'][T]:+.1f} έναντι χωρίς στάση"),
+            kpi("Μεγαλύτερη ουρά", f"{q_now[worst]:.0f}", "προϊόντα", worst),
+        ])
         hrs = np.arange(0, T + 1)
         figw = go.Figure()
-        figw.add_trace(go.Scatter(x=hrs, y=base_t["wip"][:T + 1], name="Χωρίς στάσεις", line=dict(color="#9ca3af")))
-        figw.add_trace(go.Scatter(x=hrs, y=traj["wip"][:T + 1], name="Με τις εντολές σου", line=dict(color="#2563eb", width=3)))
+        figw.add_trace(go.Scatter(x=hrs, y=base_t["wip"][:T + 1], name="Χωρίς στάσεις", line=dict(color="#64748B", width=1.5)))
+        figw.add_trace(go.Scatter(x=hrs, y=traj["wip"][:T + 1], name="Με τις εντολές σου", line=dict(color="#3B82F6", width=2.5)))
         for s_, t0, d in orders:
             if t0 <= T:
-                figw.add_vrect(x0=t0, x1=t0 + d, fillcolor="#2563eb", opacity=0.15, line_width=0, annotation_text=s_,
-                               annotation_position="top left")
+                figw.add_vrect(x0=t0, x1=t0 + d, fillcolor="#22D3EE", opacity=0.15, line_width=0, annotation_text=s_,
+                               annotation_position="top left", annotation_font_size=11)
         figw.update_layout(title="Προϊόντα που βρίσκονται στη γραμμή (ουρά) ανά ώρα", xaxis_title="Ώρα λειτουργίας",
-                           yaxis_title="Προϊόντα στη γραμμή", xaxis_range=[0, Tmax], height=300, margin=dict(t=50, b=30),
-                           legend=dict(orientation="h", y=-0.25))
-        st.plotly_chart(figw, width="stretch")
+                           yaxis_title="Προϊόντα στη γραμμή")
+        figw.update_xaxes(range=[0, Tmax])
+        show(figw, 280)
         if not orders:
             st.caption("Δώσε μια εντολή συντήρησης στην καρτέλα «Προτεραιότητα και σενάρια» για να δεις την επίπτωσή της εδώ.")
 
-        st.markdown("**Συναγερμοί**")
-        shown = False
+        # Πίνακας συναγερμών
+        section("Συμβάντα συναγερμών")
+        events = []
         for s in STATIONS:
             sd = states[s]
             past = sd["eng"]["pred_smooth"].iloc[:sd["cycle"]]
-            hits = [("warn", past[past <= theta + WARN_MARGIN], f"RUL ≤ {theta + WARN_MARGIN}: προγραμματίστε συντήρηση"),
-                    ("alarm", past[past <= theta], f"RUL ≤ {theta}: συντήρηση τώρα")]
-            for level, hit, msg in hits:
-                if not len(hit):
-                    continue
-                shown = True
-                key = f"ack_{s}_{sd['unit']}_{level}"
-                acked = st.session_state.get(key, False)
-                a, b = st.columns([6, 1])
-                a.markdown(f"{'🔴' if level == 'alarm' else '🟡'} **{s}** (κινητήρας {sd['unit']}), κύκλος "
-                           f"{int(sd['eng']['cycle'].iloc[hit.index[0]])}: {msg}" + ("  ✅ *επιβεβαιώθηκε*" if acked else ""))
-                if not acked and b.button("ACK", key=f"btn_{key}"):
-                    st.session_state[key] = True
-                    st.rerun(scope="fragment")
-        if not shown:
-            st.success("Κανένας ενεργός συναγερμός.")
+            for level, hit, msg in (("warn", past[past <= theta + WARN_MARGIN], f"Η εκτιμώμενη RUL έπεσε κάτω από {theta + WARN_MARGIN} κύκλους: προγραμματίστε συντήρηση"),
+                                    ("alarm", past[past <= theta], f"Η εκτιμώμενη RUL έπεσε κάτω από το κατώφλι ({theta} κύκλοι): συντήρηση τώρα")):
+                if len(hit):
+                    events.append((LEVEL_RANK[level], STATIONS.index(s), level, s, sd, int(sd["eng"]["cycle"].iloc[hit.index[0]]), msg))
+        events.sort(key=lambda e: (e[0], e[1]))
+        widths = [1.5, 1.7, 0.8, 5, 1.1]
+        hc = st.columns(widths)
+        for col, label in zip(hc, ["Σοβαρότητα", "Μηχανή", "Κύκλος", "Περιγραφή", "Ενέργεια"]):
+            col.html(f'<div class="al-h">{label}</div>')
+        if not events:
+            callout("ok", "Κανένας ενεργός συναγερμός.")
+        for _, _, level, s, sd, cyc, msg in events:
+            key = f"ack_{s}_{sd['unit']}_{level}"
+            acked = st.session_state.get(key, False)
+            rc = st.columns(widths, vertical_alignment="center")
+            rc[0].html(f'<div class="al-c"><span class="sev t-{level}"><span class="dot d-{level}"></span>'
+                       f'{"ΣΥΝΑΓΕΡΜΟΣ" if level == "alarm" else "ΠΡΟΕΙΔΟΠΟΙΗΣΗ"}</span></div>')
+            rc[1].html(f'<div class="al-c">{s} <span class="mid">· κινητήρας {sd["unit"]}</span></div>')
+            rc[2].html(f'<div class="al-c al-m">{cyc}</div>')
+            rc[3].html(f'<div class="al-c">{msg}</div>')
+            if acked:
+                rc[4].html('<div class="al-c ackd">Επιβεβαιώθηκε</div>')
+            elif rc[4].button("ACK", key=f"btn_{key}"):
+                st.session_state[key] = True
+                st.rerun(scope="fragment")
+
+    if kiosk:
+        render_hmi()
+        tab_st = tab_shap = tab_prio = tab_cost = tab_about = None
+    else:
+        tab_hmi, tab_st, tab_shap, tab_prio, tab_cost, tab_about = st.tabs(
+            ["HMI γραμμής", "Σταθμός εστίασης", "Γιατί (SHAP)", "Προτεραιότητα και σενάρια", "Κόστος και στρατηγικές", "Σχετικά"])
+        with tab_hmi:
+            render_hmi()
 
     # ---------------- Σταθμός εστίασης ----------------
-    with tab_st:
-        a, b = st.columns(2)
-        past = fs["eng"].iloc[:fs["cycle"]]
-        n = fs["n"]
-        true_series = [min(int(rul_final[fs["unit"]]) + (n - c), RUL_CAP) for c in past["cycle"]]
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(x=past["cycle"], y=true_series, name="Πραγματική RUL", line=dict(color="#6b7280")))
-        fig.add_trace(go.Scatter(x=past["cycle"], y=past["pred_smooth"], name="Εκτίμηση (εξομαλυμένη)",
-                                 line=dict(color="#2563eb", width=3)))
-        fig.add_hline(y=theta, line_dash="dash", line_color="#dc2626", annotation_text="κατώφλι θ")
-        fig.update_layout(title=f"{focus} (κινητήρας {fs['unit']}): υπολειπόμενη ωφέλιμη ζωή (RUL)",
-                          xaxis_title="Κύκλος του κινητήρα", yaxis_title="RUL (κύκλοι)", xaxis_range=[1, n],
-                          yaxis_range=[0, 135], height=380, margin=dict(t=50, b=30), legend=dict(orientation="h", y=-0.2))
-        a.plotly_chart(fig, width="stretch")
-        chosen = b.multiselect("Αισθητήρες", [f for f in features if f.startswith("s")], default=DEFAULT_SENSORS)
-        fig2 = go.Figure()
-        for s_ in chosen:
-            fig2.add_trace(go.Scatter(x=past["cycle"], y=(past[s_] - lo[s_]) / (hi[s_] - lo[s_] + 1e-9), name=s_))
-        fig2.update_layout(title="Αισθητήρες (κανονικοποιημένοι με την περιοχή τιμών της εκπαίδευσης)",
-                           xaxis_title="Κύκλος του κινητήρα", yaxis_title="Τιμή (0 έως 1)", xaxis_range=[1, n],
-                           height=380, margin=dict(t=50, b=30), legend=dict(orientation="h", y=-0.2))
-        b.plotly_chart(fig2, width="stretch")
+    if tab_st is not None:
+        with tab_st:
+            a, b = st.columns(2)
+            past = fs["eng"].iloc[:fs["cycle"]]
+            n = fs["n"]
+            true_series = [min(int(rul_final[fs["unit"]]) + (n - c), RUL_CAP) for c in past["cycle"]]
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(x=past["cycle"], y=true_series, name="Πραγματική RUL", line=dict(color="#64748B", width=1.5)))
+            fig.add_trace(go.Scatter(x=past["cycle"], y=past["pred_smooth"], name="Εκτίμηση (εξομαλυμένη)",
+                                     line=dict(color="#3B82F6", width=2.5)))
+            fig.add_hline(y=theta, line_dash="dash", line_color="#EF4444", line_width=1, annotation_text="κατώφλι θ")
+            fig.update_layout(title=f"{focus} (κινητήρας {fs['unit']}): υπολειπόμενη ωφέλιμη ζωή (RUL)",
+                              xaxis_title="Κύκλος του κινητήρα", yaxis_title="RUL (κύκλοι)")
+            fig.update_xaxes(range=[1, n])
+            fig.update_yaxes(range=[0, 135])
+            with a:
+                show(fig, 380)
+            chosen = b.multiselect("Αισθητήρες", [f for f in features if f.startswith("s")], default=DEFAULT_SENSORS)
+            fig2 = go.Figure()
+            for i, s_ in enumerate(chosen):
+                fig2.add_trace(go.Scatter(x=past["cycle"], y=(past[s_] - lo[s_]) / (hi[s_] - lo[s_] + 1e-9), name=s_,
+                                          line=dict(color=SENSOR_COLORS[i % len(SENSOR_COLORS)], width=1.5)))
+            fig2.update_layout(title="Αισθητήρες (κανονικοποιημένοι με την περιοχή τιμών της εκπαίδευσης)",
+                               xaxis_title="Κύκλος του κινητήρα", yaxis_title="Τιμή (0 έως 1)")
+            fig2.update_xaxes(range=[1, n])
+            with b:
+                show(fig2, 380)
 
     # ---------------- Γιατί (SHAP) ----------------
-    with tab_shap:
-        X_row = fs["eng"][features].iloc[[fs["cycle"] - 1]]
-        sv = explainer.shap_values(X_row)[0]
-        base = float(np.ravel(explainer.expected_value)[0])
-        ser = pd.Series(sv, index=features)
-        top = ser.reindex(ser.abs().sort_values(ascending=False).index).head(8)
-        fig3 = go.Figure(go.Bar(x=top.values[::-1], y=[f"{f} = {X_row[f].iloc[0]:.2f}" for f in top.index[::-1]],
-                                orientation="h", marker_color=["#dc2626" if v < 0 else "#2563eb" for v in top.values[::-1]]))
-        fig3.update_layout(title=f"{focus}: πώς προκύπτει η πρόβλεψη του κύκλου {fs['cycle']}: "
-                                 f"μέση πρόβλεψη {base:.0f} → {model.predict(X_row)[0]:.0f}",
-                           xaxis_title="Συνεισφορά στην πρόβλεψη (κύκλοι)", height=420, margin=dict(t=60, b=30))
-        st.plotly_chart(fig3, width="stretch")
-        st.caption("Κόκκινο: ο αισθητήρας μειώνει την εκτιμώμενη RUL (δείχνει φθορά). Μπλε: την αυξάνει. "
-                   "Οι τιμές SHAP αφορούν την ακατέργαστη πρόβλεψη του τρέχοντος κύκλου, πριν την εξομάλυνση.")
+    if tab_shap is not None:
+        with tab_shap:
+            X_row = fs["eng"][features].iloc[[fs["cycle"] - 1]]
+            sv = explainer.shap_values(X_row)[0]
+            base = float(np.ravel(explainer.expected_value)[0])
+            ser = pd.Series(sv, index=features)
+            top = ser.reindex(ser.abs().sort_values(ascending=False).index).head(8)
+            fig3 = go.Figure(go.Bar(x=top.values[::-1], y=[f"{f} = {X_row[f].iloc[0]:.2f}" for f in top.index[::-1]],
+                                    orientation="h", marker_color=["#EF4444" if v < 0 else "#3B82F6" for v in top.values[::-1]]))
+            fig3.update_layout(title=f"{focus}: πώς προκύπτει η πρόβλεψη του κύκλου {fs['cycle']}: "
+                                     f"μέση πρόβλεψη {base:.0f} → {model.predict(X_row)[0]:.0f}",
+                               xaxis_title="Συνεισφορά στην πρόβλεψη (κύκλοι)")
+            show(fig3, 430)
+            st.caption("Κόκκινο: ο αισθητήρας μειώνει την εκτιμώμενη RUL (δείχνει φθορά). Μπλε: την αυξάνει. "
+                       "Οι τιμές SHAP αφορούν την ακατέργαστη πρόβλεψη του τρέχοντος κύκλου, πριν την εξομάλυνση.")
 
     # ---------------- Προτεραιότητα και σενάρια ----------------
-    with tab_prio:
-        st.markdown("**Σειρά συντήρησης.** Πρώτα οι σταθμοί σε συναγερμό, μετά σε προειδοποίηση. Μέσα στην ίδια κατάσταση "
-                    "προηγείται ο σταθμός όπου μια βλάβη θα κόστιζε περισσότερο στη γραμμή.")
-        df = pd.DataFrame([{
-            "Σειρά": i + 1, "Σταθμός": r["s"], "Κατάσταση": LEVEL_LABEL[r["st"]["level"]],
-            "Εκτιμώμενη RUL": round(r["st"]["est"]), "Κόστος συντήρησης (€)": round(cfg["cost_m"][r["s"]]),
-            "Κόστος βλάβης (€)": round(cfg["cost_f"][r["s"]]), "Εξοικονόμηση αν συντηρηθεί (€)": round(r["saving"]),
-        } for i, r in enumerate(ranking)])
-        st.dataframe(df, hide_index=True, width="stretch")
+    if tab_prio is not None:
+        with tab_prio:
+            section("Σειρά συντήρησης")
+            st.caption("Πρώτα οι σταθμοί σε συναγερμό, μετά σε προειδοποίηση. Μέσα στην ίδια κατάσταση προηγείται ο σταθμός "
+                       "όπου μια βλάβη θα κόστιζε περισσότερο στη γραμμή.")
+            df = pd.DataFrame([{
+                "Σειρά": i + 1, "Σταθμός": r["s"], "Κατάσταση": LEVEL_LABEL[r["st"]["level"]],
+                "Εκτιμώμενη RUL": round(r["st"]["est"]), "Κόστος συντήρησης (€)": round(cfg["cost_m"][r["s"]]),
+                "Κόστος βλάβης (€)": round(cfg["cost_f"][r["s"]]), "Εξοικονόμηση αν συντηρηθεί (€)": round(r["saving"]),
+            } for i, r in enumerate(ranking)])
+            st.dataframe(df, hide_index=True, width="stretch")
 
-        st.markdown("**Εντολές εργασίας.** Η εντολή σταματά τον σταθμό για τη διάρκεια της συντήρησης, η γραμμή παίρνει "
-                    "την επίπτωση και η μηχανή ξαναρχίζει σαν καινούργια. Η εντολή δεν αποστέλλεται πουθενά, είναι προσομοίωση.")
-        cols = st.columns(5)
-        for col, s_ in zip(cols[:4], STATIONS):
-            sd = states[s_]
-            if col.button(f"Εντολή: {s_}", key=f"btn_wo_{s_}", disabled=(sd["level"] in ("ok", "maint"))):
-                st.session_state.orders = list(orders) + [(s_, T, cfg["down_maint"])]
+            section("Εντολές εργασίας")
+            st.caption("Η εντολή σταματά τον σταθμό για τη διάρκεια της συντήρησης, η γραμμή παίρνει την επίπτωση και η "
+                       "μηχανή ξαναρχίζει σαν καινούργια. Η εντολή δεν αποστέλλεται πουθενά, είναι προσομοίωση.")
+            cols = st.columns(5)
+            for col, s_ in zip(cols[:4], STATIONS):
+                sd = states[s_]
+                if col.button(f"Εντολή: {s_}", key=f"btn_wo_{s_}", disabled=(sd["level"] in ("ok", "maint")), width="stretch"):
+                    st.session_state.orders = list(orders) + [(s_, T, cfg["down_maint"])]
+                    st.rerun(scope="fragment")
+                if sd["level"] == "maint":
+                    col.caption("Σε συντήρηση")
+            if cols[4].button("Επαναφορά εντολών", key="btn_reset_orders", disabled=not orders, width="stretch"):
+                st.session_state.orders = []
                 st.rerun(scope="fragment")
-            if sd["level"] == "maint":
-                col.info("Σε συντήρηση")
-        if cols[4].button("Επαναφορά εντολών", key="btn_reset_orders", disabled=not orders):
-            st.session_state.orders = []
-            st.rerun(scope="fragment")
-        if orders:
-            st.caption("Εντολές: " + "; ".join(f"{s_} στον χρόνο {t0} ({d} ώρες)" for s_, t0, d in orders))
-        st.caption("Τα κουμπιά ενεργοποιούνται μόνο όταν ο σταθμός έχει προειδοποίηση ή συναγερμό. Σε πραγματικό "
-                   "εργοστάσιο η εντολή θα έφευγε προς το σύστημα συντήρησης (CMMS).")
+            if orders:
+                st.caption("Εντολές: " + "; ".join(f"{s_} στον χρόνο {t0} ({d} ώρες)" for s_, t0, d in orders))
+            st.caption("Τα κουμπιά ενεργοποιούνται μόνο όταν ο σταθμός έχει προειδοποίηση ή συναγερμό. Σε πραγματικό "
+                       "εργοστάσιο η εντολή θα έφευγε προς το σύστημα συντήρησης (CMMS).")
 
-        st.markdown("---")
-        st.markdown("**Σενάριο «τι θα γίνει αν»:** πόσο κοστίζει στη γραμμή μια βλάβη, ανάλογα με τον σταθμό και τη διάρκεια.")
-        scn_h = st.slider("Διάρκεια στάσης (ώρες)", 1, 24, cfg["down_fail"], key="scn_hours")
-        scn = line_impact(scn_h)
-        scn_df = pd.DataFrame({
-            "Σταθμός": STATIONS,
-            "Επιπλέον προϊόντα-ώρες": [round(scn[s], 1) for s in STATIONS],
-            "Κόστος καθυστέρησης (€)": [round(scn[s] * cfg["delay_cost"]) for s in STATIONS],
-            "Κόστος επισκευής (€)": [cfg["repair_fail"]] * 4,
-            "Συνολικό κόστος βλάβης (€)": [round(scn[s] * cfg["delay_cost"] + cfg["repair_fail"]) for s in STATIONS],
-        })
-        st.dataframe(scn_df, hide_index=True, width="stretch")
-        figb = go.Figure(go.Bar(x=STATIONS, y=scn_df["Συνολικό κόστος βλάβης (€)"], marker_color="#dc2626"))
-        figb.update_layout(title=f"Κόστος μιας βλάβης {scn_h} ωρών ανά σταθμό", yaxis_title="€", height=300,
-                           margin=dict(t=50, b=30))
-        st.plotly_chart(figb, width="stretch")
-        st.caption("Οι σταθμοί πριν από το στενό σημείο (κοπή) και το ίδιο το στενό σημείο (συναρμολόγηση) κοστίζουν "
-                   "πολύ περισσότερο από όσους βρίσκονται μετά (έλεγχος, συσκευασία): μια στάση δημιουργεί ουρά που "
-                   "χρειάζεται πολλή ώρα για να αδειάσει.")
+            section("Σενάριο «τι θα γίνει αν»: πόσο κοστίζει στη γραμμή μια βλάβη, ανάλογα με τον σταθμό και τη διάρκεια")
+            scn_h = st.slider("Διάρκεια στάσης (ώρες)", 1, 24, cfg["down_fail"], key="scn_hours")
+            scn = line_impact(scn_h)
+            scn_df = pd.DataFrame({
+                "Σταθμός": STATIONS,
+                "Επιπλέον προϊόντα-ώρες": [round(scn[s], 1) for s in STATIONS],
+                "Κόστος καθυστέρησης (€)": [round(scn[s] * cfg["delay_cost"]) for s in STATIONS],
+                "Κόστος επισκευής (€)": [cfg["repair_fail"]] * 4,
+                "Συνολικό κόστος βλάβης (€)": [round(scn[s] * cfg["delay_cost"] + cfg["repair_fail"]) for s in STATIONS],
+            })
+            st.dataframe(scn_df, hide_index=True, width="stretch")
+            figb = go.Figure(go.Bar(x=STATIONS, y=scn_df["Συνολικό κόστος βλάβης (€)"], marker_color="#EF4444"))
+            figb.update_layout(title=f"Κόστος μιας βλάβης {scn_h} ωρών ανά σταθμό", yaxis_title="€")
+            show(figb, 300)
+            st.caption("Οι σταθμοί πριν από το στενό σημείο (κοπή) και το ίδιο το στενό σημείο (συναρμολόγηση) κοστίζουν "
+                       "πολύ περισσότερο από όσους βρίσκονται μετά (έλεγχος, συσκευασία): μια στάση δημιουργεί ουρά που "
+                       "χρειάζεται πολλή ώρα για να αδειάσει.")
 
     # ---------------- Κόστος και στρατηγικές ----------------
-    with tab_cost:
-        cm, cf = cfg["cost_m"][focus], cfg["cost_f"][focus]
-        st.markdown(f"**Γεγονότα στον σταθμό {focus}** (προσομοίωση SimPy, 20 επαναλήψεις)")
-        ev = pd.DataFrame({
-            "Ενέργεια": ["Προγραμματισμένη συντήρηση", "Απρογραμμάτιστη βλάβη"],
-            "Διάρκεια στάσης (ώρες)": [cfg["down_maint"], cfg["down_fail"]],
-            "Επιπλέον προϊόντα-ώρες στη γραμμή": [round(cfg["extra_m"][focus], 1), round(cfg["extra_f"][focus], 1)],
-            "Κόστος καθυστέρησης (€)": [round(cfg["extra_m"][focus] * cfg["delay_cost"]),
-                                        round(cfg["extra_f"][focus] * cfg["delay_cost"])],
-            "Κόστος επισκευής (€)": [cfg["repair_maint"], cfg["repair_fail"]],
-            "Συνολικό κόστος (€)": [round(cm), round(cf)],
-        })
-        st.dataframe(ev, hide_index=True, width="stretch")
-        st.markdown(f"**Σύγκριση στρατηγικών συντήρησης για τον σταθμό {focus}** (ενημερώνεται με τα κόστη, τις "
-                    f"διάρκειες στάσης και το θ της πλευρικής στήλης)")
-        summary, thetas, theta_costs = strategy_summary(cm, cf, theta)
-        st.dataframe(summary, hide_index=True, width="stretch")
-        fig5 = go.Figure(go.Scatter(x=thetas, y=theta_costs, mode="lines", line=dict(color="#2563eb", width=3)))
-        fig5.add_vline(x=theta, line_dash="dash", line_color="#dc2626", annotation_text="το θ σου")
-        fig5.update_layout(title="Κόστος της προβλεπτικής στρατηγικής ανάλογα με το κατώφλι θ",
-                           xaxis_title="Κατώφλι θ (κύκλοι RUL)", yaxis_title="€ ανά ώρα λειτουργίας",
-                           height=320, margin=dict(t=50, b=30))
-        st.plotly_chart(fig5, width="stretch")
-        st.caption("Μικρό θ: η συντήρηση γίνεται αργά και κάποιες μηχανές χαλούν πριν. Μεγάλο θ: συντηρούμε πολύ νωρίς "
-                   "και χάνουμε ωφέλιμη ζωή. Τα νούμερα προκύπτουν από τις προβλέψεις εκτός δείγματος των 100 κινητήρων "
-                   "εκπαίδευσης (notebook 03).")
+    if tab_cost is not None:
+        with tab_cost:
+            cm, cf = cfg["cost_m"][focus], cfg["cost_f"][focus]
+            section(f"Γεγονότα στον σταθμό {focus} · προσομοίωση SimPy, 20 επαναλήψεις")
+            ev = pd.DataFrame({
+                "Ενέργεια": ["Προγραμματισμένη συντήρηση", "Απρογραμμάτιστη βλάβη"],
+                "Διάρκεια στάσης (ώρες)": [cfg["down_maint"], cfg["down_fail"]],
+                "Επιπλέον προϊόντα-ώρες στη γραμμή": [round(cfg["extra_m"][focus], 1), round(cfg["extra_f"][focus], 1)],
+                "Κόστος καθυστέρησης (€)": [round(cfg["extra_m"][focus] * cfg["delay_cost"]),
+                                            round(cfg["extra_f"][focus] * cfg["delay_cost"])],
+                "Κόστος επισκευής (€)": [cfg["repair_maint"], cfg["repair_fail"]],
+                "Συνολικό κόστος (€)": [round(cm), round(cf)],
+            })
+            st.dataframe(ev, hide_index=True, width="stretch")
+            section(f"Σύγκριση στρατηγικών συντήρησης για τον σταθμό {focus} · ενημερώνεται με τα κόστη, τις διάρκειες στάσης και το θ")
+            summary, thetas, theta_costs = strategy_summary(cm, cf, theta)
+            st.dataframe(summary, hide_index=True, width="stretch")
+            fig5 = go.Figure(go.Scatter(x=thetas, y=theta_costs, mode="lines", line=dict(color="#3B82F6", width=2.5)))
+            fig5.add_vline(x=theta, line_dash="dash", line_color="#94A3B8", annotation_text="το θ σου")
+            fig5.update_layout(title="Κόστος της προβλεπτικής στρατηγικής ανάλογα με το κατώφλι θ",
+                               xaxis_title="Κατώφλι θ (κύκλοι RUL)", yaxis_title="€ ανά ώρα λειτουργίας")
+            show(fig5, 320)
+            st.caption("Μικρό θ: η συντήρηση γίνεται αργά και κάποιες μηχανές χαλούν πριν. Μεγάλο θ: συντηρούμε πολύ νωρίς "
+                       "και χάνουμε ωφέλιμη ζωή. Τα νούμερα προκύπτουν από τις προβλέψεις εκτός δείγματος των 100 κινητήρων "
+                       "εκπαίδευσης (notebook 03).")
 
     # ---------------- Σχετικά ----------------
-    with tab_about:
-        st.markdown("""
+    if tab_about is not None:
+        with tab_about:
+            st.markdown("""
 **Τι είναι αυτό το twin.** Ένα εικονικό αντίγραφο μιας γραμμής παραγωγής τεσσάρων σταθμών. Κάθε σταθμός έχει δική του
 μηχανή και σε κάθε κύκλο το twin δέχεται μετρήσεις, ενημερώνει την εκτίμηση για την κατάσταση της μηχανής, προσομοιώνει
 τις συνέπειες μιας στάσης στη γραμμή και προτείνει σειρά συντήρησης.
@@ -495,7 +673,6 @@ def live_view(cfg):
 - Η επιστροφή της απόφασης γίνεται **μέσα στην προσομοίωση**: δεν υπάρχει φυσικό σύστημα να δεχτεί την εντολή.
 - Δεν υπάρχει πραγματική γραμμή. Τα δεδομένα NASA C-MAPSS είναι προσομοίωση κινητήρων και **κάθε σταθμός παίρνει έναν
   κινητήρα ως αντιπρόσωπο της μηχανής του**: είναι παραδοχή μοντελοποίησης. Η «ζωντανή» ροή είναι αναπαραγωγή.
-  Η απόφαση δεν επιστρέφει σε φυσικό σύστημα.
 - Τα κόστη, οι χρόνοι επεξεργασίας, οι διάρκειες στάσης και το κόστος επισκευής (ίδιο για όλους τους σταθμούς) είναι παραδοχές.
 - Οι μηχανές ευθυγραμμίζονται ώστε να τελειώνουν την ίδια χρονική στιγμή· οι πιο σύντομες ξεκινούν «μετά» (μένουν στον πρώτο κύκλο).
 - Το dashboard χρησιμοποιεί το random forest. Το LSTM του notebook 04 είναι ακριβέστερο στην εκτίμηση, αλλά στο

@@ -25,7 +25,18 @@ NASA C-MAPSS, υποσύνολο **FD001** (100 προσομοιωμένοι κ�
 | `04_lstm_rul.ipynb` | Εκτίμηση RUL με LSTM (PyTorch), σύγκριση με random forest και επίδραση στο κόστος | [Άνοιγμα](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/04_lstm_rul.ipynb) |
 | `05_shap_explainability.ipynb` | Ερμηνευσιμότητα του μοντέλου RUL με SHAP και σύγκριση με LIME | [Άνοιγμα](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/05_shap_explainability.ipynb) |
 
-## Εκτέλεση τοπικά
+## Dashboard (το ψηφιακό δίδυμο)
+
+```bash
+pip install -r requirements.txt
+streamlit run app/streamlit_app.py
+```
+
+Αναπαράγει τα δεδομένα ενός κινητήρα κύκλο προς κύκλο και σε κάθε κύκλο εκτιμά την RUL, εξηγεί την εκτίμηση (SHAP),
+προσομοιώνει την επίπτωση μιας στάσης στη γραμμή παραγωγής (SimPy) και προτείνει απόφαση συντήρησης με το κόστος της.
+Τα κόστη και τα κατώφλια ρυθμίζονται από την πλευρική στήλη.
+
+## Εκτέλεση των πειραμάτων τοπικά
 
 ```bash
 pip install -r requirements.txt
@@ -39,6 +50,8 @@ python baseline.py        # random forest baseline + γραφήματα στο r
 data/raw/        αρχεία C-MAPSS
 src/data.py      φόρτωση, υπολογισμός RUL (cap 125), επιλογή αισθητήρων
 src/baseline.py  random forest baseline, RMSE και NASA score
+src/line_sim.py  προσομοίωση γραμμής παραγωγής (SimPy) με γεγονός διακοπής
+app/             dashboard Streamlit
 notebooks/       notebooks της εργασίας
 reports/figures/ γραφήματα για την αναφορά
 ```
@@ -51,7 +64,7 @@ reports/figures/ γραφήματα για την αναφορά
 - [x] Απόφαση συντήρησης και σύγκριση στρατηγικών
 - [x] LSTM
 - [x] SHAP
-- [ ] Dashboard (Streamlit)
+- [x] Dashboard (Streamlit)
 - [ ] Αναφορά και παρουσίαση
 - [ ] Προαιρετικά: VR και έλεγχος με το χέρι
 

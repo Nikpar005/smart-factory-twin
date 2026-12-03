@@ -35,7 +35,17 @@ button.on{background:var(--primary);border-color:var(--primary)}
 #panel canvas{width:100%;height:120px;display:block;background:#0B1018;border:1px solid var(--line);border-radius:4px}
 #panel .sh{font-size:12px;margin-top:8px;line-height:1.5}#panel .sh b{font-family:'IBM Plex Mono',monospace;font-weight:600}
 #panel .x{position:absolute;right:6px;top:6px;padding:2px 8px;min-height:26px}
-body.vr .hud,body.vr #panel,body.vr #settings,body.vr #fps{display:none!important}
+body.vr .hud,body.vr #panel,body.vr #settings,body.vr #fps,body.vr #joy,body.vr #hand,body.vr #walkhint,body.vr #walkx{display:none!important}
+#joy{position:fixed;left:22px;bottom:96px;width:128px;height:128px;border-radius:50%;background:#131B26aa;border:2px solid #2B4C86;z-index:7;display:none;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:#3B82F6cc;border:2px solid #9CC1FF}
+#walkhint{position:fixed;left:50%;transform:translateX(-50%);bottom:178px;z-index:7;display:none;padding:8px 14px;font-size:12.5px;text-align:center;max-width:min(560px,92vw);pointer-events:none}
+#walkx{position:fixed;left:50%;transform:translateX(-50%);top:14px;z-index:9;display:none}
+body.walk #walkx{display:block}
+#hand{position:fixed;right:10px;bottom:92px;width:250px;z-index:8;padding:8px;display:none}
+#hand .hv{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:6px;overflow:hidden}
+#hand video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#hand canvas{position:absolute;inset:0;width:100%;height:100%}
+#hg{font:700 15px Inter,sans-serif;margin-top:6px}#hl{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.5}
 #settings{position:fixed;right:10px;top:96px;width:min(340px,calc(100vw - 20px));max-height:calc(100vh - 220px);overflow:auto;z-index:8;padding:12px;display:none;touch-action:pan-y}
 #settings h3{margin:0 0 8px;font-size:14px}#settings h4{margin:12px 0 6px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
 #settings .g{display:flex;flex-wrap:wrap;gap:6px}#settings .g button{padding:6px 9px;min-height:30px;font-size:12px}
@@ -62,6 +72,10 @@ body.vr #vrexit{display:block}
 <div id="panel" class="card"><button class="x" id="px">✕</button><h3 id="ph"></h3><div class="s" id="ps"></div><canvas id="pc" width="600" height="240"></canvas><div class="sh" id="psh"></div></div>
 <button id="vrexit">✕</button>
 <div id="settings" class="card"></div>
+<div id="joy"><div id="knob"></div></div>
+<div id="walkhint" class="card"></div>
+<button id="walkx">✕</button>
+<div id="hand" class="card"><div class="hv"><video id="hv" playsinline muted></video><canvas id="hc" width="320" height="240"></canvas></div><div id="hg"></div><div id="hl"></div></div>
 <div id="fps"></div>
 <div id="rot">↻ <span id="rott"></span></div>
 <div class="hud bottom">
@@ -316,6 +330,54 @@ function buildMachine(name, i) {
   return {name, i, g, parts, beacon, glow, light, lab, pts, vel, strip:stripMat, sweep, smoke, svel, anim:0, lastKey:""};
 }
 
+// ---------- άνθρωποι ----------
+const skinM = new THREE.MeshStandardMaterial({color:0xd9a98b, roughness:0.7}), pantsM = new THREE.MeshStandardMaterial({color:0x29323f, roughness:0.85}), bootM = new THREE.MeshStandardMaterial({color:0x14181f, roughness:0.6});
+const refM = new THREE.MeshStandardMaterial({color:0xe8eef5, roughness:0.35, metalness:0.2, emissive:0xdfe8f5, emissiveIntensity:0.25});
+function makeWorker(vest, helm, x, z) {
+  const g = new THREE.Group(), rot = new THREE.Group(); g.add(rot);
+  const vm = new THREE.MeshStandardMaterial({color:vest, roughness:0.6, emissive:vest, emissiveIntensity:0.1}), hm = new THREE.MeshStandardMaterial({color:helm, roughness:0.4, metalness:0.1});
+  const part = (geo, mat, px, py, pz, par) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = true; (par || rot).add(m); return m; };
+  part(new THREE.BoxGeometry(0.4, 0.58, 0.24), vm, 0, 1.17, 0); part(new THREE.BoxGeometry(0.42, 0.05, 0.25), refM, 0, 1.08, 0); part(new THREE.BoxGeometry(0.42, 0.05, 0.25), refM, 0, 1.28, 0);
+  const head = new THREE.Group(); head.position.set(0, 1.58, 0); rot.add(head);
+  part(new THREE.SphereGeometry(0.12, 14, 12), skinM, 0, 0, 0, head);
+  part(new THREE.SphereGeometry(0.14, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hm, 0, 0.03, 0, head); part(new THREE.BoxGeometry(0.3, 0.02, 0.18), hm, 0, 0.02, 0.1, head);
+  const mk = (sx, y, len, w, mat, boot) => { const pv = new THREE.Group(); pv.position.set(sx, y, 0); rot.add(pv); part(new THREE.BoxGeometry(w, len, w + 0.02), mat, 0, -len / 2, 0, pv); if (boot) part(new THREE.BoxGeometry(w + 0.01, 0.08, w + 0.1), bootM, 0, -len + 0.03, 0.03, pv); else part(new THREE.SphereGeometry(0.06, 8, 8), skinM, 0, -len - 0.03, 0, pv); return pv; };
+  const legL = mk(-0.1, 0.86, 0.82, 0.15, pantsM, true), legR = mk(0.1, 0.86, 0.82, 0.15, pantsM, true), armL = mk(-0.27, 1.42, 0.55, 0.1, vm, false), armR = mk(0.27, 1.42, 0.55, 0.1, vm, false);
+  g.position.set(x, 0, z); return {g, rot, head, legL, legR, armL, armR, phase:Math.random() * 6, x, z, yaw:0};
+}
+function makeWorkers(grp) {
+  const list = [
+    {wk:makeWorker(0xf59e0b, 0xf8fafc, -9, 3.6), type:"patrol", z:3.6, dir:-1, sp:1.05},
+    {wk:makeWorker(0x22c55e, 0xfacc15, 8, -3.6), type:"patrol", z:-3.6, dir:1, sp:0.9},
+    {wk:makeWorker(0x38bdf8, 0xf8fafc, 2, 5.6), type:"patrol", z:5.6, dir:1, sp:0.7},
+    {wk:makeWorker(0xef4444, 0xfacc15, 0, 4.0), type:"op", gx:0, gz:4.0, sp:1.7}];
+  list.forEach((o) => grp.add(o.wk.g)); return list;
+}
+const angd = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+const RANK = {ok:0, warn:1, maint:2, alarm:3, fail:4};
+function updateWorkers(w, dt, time, tt) {
+  let best = -1, br = 0; w.machines.forEach((m, i) => { const r = RANK[lv(w, i, tt)[1]] || 0; if (r > br) { br = r; best = i; } });
+  w.workers.forEach((o) => {
+    const k = o.wk; let mv = false, tx = k.x, tz = k.z, face = null;
+    const go = playing ? speedMul : 0;
+    if (o.type === "patrol") { tx = o.dir > 0 ? 10.4 : -10.4; if (Math.abs(k.x - tx) < 0.1) { o.dir *= -1; tx = o.dir > 0 ? 10.4 : -10.4; } tz = o.z; }
+    else {
+      const gx = best >= 0 ? XS[best] : 0, gz = best >= 0 ? 2.6 : 4.0, AI = 4.0;
+      if (Math.abs(k.x - gx) > 0.12) { if (Math.abs(k.z - AI) > 0.2) { tx = k.x; tz = AI; } else { tx = gx; tz = AI; } } else { tx = gx; tz = gz; }
+      if (Math.abs(k.x - gx) <= 0.12 && Math.abs(k.z - gz) < 0.05) face = Math.PI;
+    }
+    const dx = tx - k.x, dz = tz - k.z, dist = Math.hypot(dx, dz), step = o.sp * dt * go;
+    if (dist > 0.03 && go > 0) { mv = true; const f = Math.min(1, step / dist); k.x += dx * f; k.z += dz * f; const ty = Math.atan2(dx, dz); k.yaw += angd(k.yaw, ty) * Math.min(1, dt * 7); }
+    else if (face !== null) k.yaw += angd(k.yaw, face) * Math.min(1, dt * 5);
+    if (mv) k.phase += dt * o.sp * go * 5.2;
+    const sw = mv ? Math.sin(k.phase) * 0.55 : 0;
+    k.legL.rotation.x = sw; k.legR.rotation.x = -sw; k.armL.rotation.x = -sw * 0.8; k.armR.rotation.x = sw * 0.8;
+    k.rot.position.y = mv ? Math.abs(Math.sin(k.phase)) * 0.035 : Math.sin(time * 1.6 + k.phase) * 0.004;
+    if (o.type === "op" && !mv && face !== null && br > 0) { k.armR.rotation.x = -1.25 + Math.sin(time * 3.4) * 0.18; k.armL.rotation.x = -0.35; k.head.rotation.x = 0.3 + Math.sin(time * 1.2) * 0.05; }
+    else k.head.rotation.x = 0;
+    k.g.position.set(k.x, 0, k.z); k.rot.rotation.y = k.yaw;
+  });
+}
 function buildWorld(key, z) {
   const grp = new THREE.Group(); grp.position.z = z; scene.add(grp);
   const belt = new THREE.Mesh(new THREE.BoxGeometry(22, 0.16, 1.3), new THREE.MeshStandardMaterial({map:stripeTex(), roughness:0.6, metalness:0.3}));
@@ -337,11 +399,13 @@ function buildWorld(key, z) {
   inst.frustumCulled = false; inst.castShadow = true; grp.add(inst);
   const title = label(6.6, 0.95); title.position.set(0, 5.9, 0); grp.add(title);
   const flow = []; for (let k = 0; k < 14; k++) flow.push({x:-10 + k*1.4});
-  return {key, z, grp, rig, cones, belt, machines, inst, flow, title, data: D.worlds[key]};
+  const workers = makeWorkers(grp);
+  return {key, z, grp, rig, cones, workers, belt, machines, inst, flow, title, data: D.worlds[key]};
 }
 
 let worlds = [], mode = "A", t = 185, playing = true, speedMul = 1, tour = false, vr = false;
 const cam = {th: 0.0, ph: 1.12, r: 15.5, tx: 0, ty: 1.4, tz: 0};
+const walk = {on:false, x:0, z:8, yaw:0, pitch:-0.03, fov:64, dist:0};
 
 const DUST_N = 260, dustPos = new Float32Array(DUST_N * 3);
 for (let k = 0; k < DUST_N; k++) { dustPos[k*3] = (Math.random()-0.5)*30; dustPos[k*3+1] = Math.random()*7; dustPos[k*3+2] = (Math.random()-0.5)*22; }
@@ -353,7 +417,7 @@ function setMode(m) {
   if (m === "S") { worlds = [buildWorld("A", -6.5), buildWorld("B", 6.5)]; cam.r = 27; cam.ph = 1.05; cam.ty = 1.5; }
   else { worlds = [buildWorld(m, 0)]; cam.r = 15.5; cam.ph = 1.12; cam.ty = 1.4; }
   document.querySelectorAll("#scen button[data-m]").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
-  closePanel();
+  closePanel(); if (walk.on) placeWalk();
 }
 
 // ---------- ετικέτες ----------
@@ -453,11 +517,16 @@ function updateWorld(w, dt, time) {
   });
   w.inst.instanceMatrix.needsUpdate = true;
   w.belt.material.map.offset.x -= dt * 0.04 * (playing ? 1 : 0) * speedMul * (anyDown.some(Boolean) ? 0.5 : 1);
+  updateWorkers(w, dt, time, tt);
 }
 
 // ---------- κάμερα ----------
 let orient = null, yaw0 = null;
 function applyCamera() {
+  if (walk.on && !vr) {
+    camera.position.set(walk.x, 1.7 + Math.sin(walk.dist * 2.3) * 0.03, walk.z);
+    camera.quaternion.setFromEuler(tmpE.set(walk.pitch, walk.yaw, 0, "YXZ")); return;
+  }
   if (vr) {
     const vp = VPS[vpIdx]; camera.position.set(vp.p[0], vp.p[1], vp.p[2]);
     const base = orient || tmpQb.setFromEuler(tmpE.set(look.pitch, look.yaw, 0, "YXZ"));
@@ -475,6 +544,7 @@ const pointers = new Map();
 canvas.addEventListener("pointermove", (e) => {
   if (!pointers.has(e.pointerId)) return; const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, e);
   if (vr) { if (sensorless) { look.yaw -= (e.clientX - prev.clientX) * 0.005; look.pitch = Math.max(-1.2, Math.min(1.2, look.pitch - (e.clientY - prev.clientY) * 0.004)); } return; }
+  if (walk.on) { const dx = e.clientX - prev.clientX, dy = e.clientY - prev.clientY; moved += Math.abs(dx) + Math.abs(dy); if (moved > 6) { walk.yaw -= dx * 0.005; walk.pitch = Math.max(-1.3, Math.min(1.3, walk.pitch - dy * 0.004)); } return; }
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
     if (pinch) cam.r = Math.max(6, Math.min(40, cam.r * pinch / d)); pinch = d; moved = 99; tour = false; syncTour(); return;
@@ -487,7 +557,7 @@ function endPtr(e) {
   if (e.type === "pointerup" && moved < 8 && pointers.size === 0) { if (vr) { playing = !playing; syncPlay(); } else pick(e); }
 }
 canvas.addEventListener("pointerup", endPtr); canvas.addEventListener("pointercancel", endPtr);
-canvas.addEventListener("wheel", (e) => { e.preventDefault(); cam.r = Math.max(6, Math.min(40, cam.r * (1 + Math.sign(e.deltaY) * 0.08))); }, {passive:false});
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); if (walk.on) { walk.fov = Math.max(25, Math.min(90, walk.fov * (1 + Math.sign(e.deltaY) * 0.06))); return; } cam.r = Math.max(6, Math.min(40, cam.r * (1 + Math.sign(e.deltaY) * 0.08))); }, {passive:false});
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function pick(e) {
   ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
@@ -555,9 +625,11 @@ function hud() {
 function buildUI() {
   const n = T_(), s = document.getElementById("scen");
   s.innerHTML = ["A", "B", "C", "S"].map((m) => `<button data-m="${m}" class="${m === mode ? "on" : ""}">${n[m]}</button>`).join("") +
-    `<button id="tourb" class="${tour ? "on" : ""}">${n.tour}</button>${SHOW_VR ? `<button id="vrb">${n.vr}</button>` : ""}<button id="resetb">${n.reset}</button>`;
+    `<button id="walkb" class="${walk.on ? "on" : ""}">🚶 ${lang === "el" ? "Περπάτημα" : "Walk"}</button><button id="handb" class="${hand.on ? "on" : ""}">✋ ${lang === "el" ? "Χέρι" : "Hand"}</button><button id="tourb" class="${tour ? "on" : ""}">${n.tour}</button>${SHOW_VR ? `<button id="vrb">${n.vr}</button>` : ""}<button id="resetb">${n.reset}</button>`;
   s.querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => setMode(b.dataset.m));
   document.getElementById("tourb").onclick = () => { tour = !tour; syncTour(); };
+  document.getElementById("walkb").onclick = () => (walk.on ? exitWalk() : enterWalk());
+  document.getElementById("handb").onclick = toggleHand;
   if (SHOW_VR) document.getElementById("vrb").onclick = enterVR; document.getElementById("resetb").onclick = () => { setMode(mode); };
   document.getElementById("sub").textContent = n.sub; document.getElementById("chip").textContent = n.chip;
   document.getElementById("lang").textContent = lang === "el" ? "EN" : "ΕΛ";
@@ -745,6 +817,94 @@ function buildSettings() {
   setEl.querySelectorAll("[data-r]").forEach((i) => i.oninput = () => { S[i.dataset.r] = +i.value; i.nextElementSibling.textContent = i.dataset.r === "lens" ? (S.lens * 100).toFixed(1) : i.dataset.r === "vfov" ? S.vfov + "°" : Math.round(S[i.dataset.r] * 100) + "%"; saveS(); });
 }
 
+
+// ---------- περπάτημα ----------
+const keys = {}, joy = {x:0, y:0};
+function placeWalk() { const zs = worlds.map((w) => w.z); walk.x = 0; walk.z = worlds.length > 1 ? 0 : worlds[0].z + 8; walk.yaw = 0; walk.pitch = -0.03; }
+function walkText() { return lang === "el" ? "WASD / βέλη = περπάτημα · σύρε = κοίτα · Shift = τρέξιμο · ροδέλα = ζουμ · κλικ σε μηχάνημα = πληροφορίες · Esc = έξοδος" : "WASD / arrows = walk · drag = look · Shift = run · wheel = zoom · click a machine = details · Esc = exit"; }
+function enterWalk() {
+  walk.on = true; tour = false; syncTour(); closePanel(); placeWalk(); document.body.classList.add("walk");
+  const h = document.getElementById("walkhint"); h.textContent = walkText() + (MOBILE ? "" : ""); h.style.display = "block"; setTimeout(() => { if (walk.on) h.style.display = "none"; }, 9000);
+  if (matchMedia("(pointer:coarse)").matches || MOBILE) document.getElementById("joy").style.display = "block";
+  document.getElementById("walkx").textContent = "✕ " + (lang === "el" ? "Έξοδος" : "Exit"); buildUI();
+}
+function exitWalk() { walk.on = false; document.body.classList.remove("walk"); document.getElementById("joy").style.display = "none"; document.getElementById("walkhint").style.display = "none"; walk.fov = 64; setMode(mode); buildUI(); }
+document.getElementById("walkx").onclick = exitWalk;
+addEventListener("keydown", (e) => { if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return; keys[e.code] = true; if (e.key === "Escape" && walk.on) exitWalk(); if (walk.on && /^(Arrow|Space)/.test(e.code)) e.preventDefault(); });
+addEventListener("keyup", (e) => { keys[e.code] = false; });
+addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+(function () { const el = document.getElementById("joy"), kn = document.getElementById("knob"); let id = null;
+  const set = (e) => { const r = el.getBoundingClientRect(), R = r.width / 2; let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const m = Math.hypot(dx, dy); if (m > R) { dx *= R / m; dy *= R / m; } joy.x = dx / R; joy.y = dy / R; kn.style.transform = `translate(${dx}px,${dy}px)`; };
+  el.addEventListener("pointerdown", (e) => { id = e.pointerId; el.setPointerCapture(id); set(e); e.stopPropagation(); });
+  el.addEventListener("pointermove", (e) => { if (e.pointerId === id) set(e); });
+  const end = (e) => { if (e.pointerId !== id) return; id = null; joy.x = joy.y = 0; kn.style.transform = ""; };
+  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end); })();
+function collide(pt) {
+  const R = 0.35, zs = worlds.map((w) => w.z), zmin = Math.min(...zs) - 8.5, zmax = Math.max(...zs) + 9;
+  pt.x = Math.max(-14, Math.min(14, pt.x)); pt.z = Math.max(zmin, Math.min(zmax, pt.z));
+  worlds.forEach((w) => { const hx = 11.3 + R, hz = 1.15 + R, lx = pt.x, lz = pt.z - w.z;
+    if (Math.abs(lx) < hx && Math.abs(lz) < hz) { const px = hx - Math.abs(lx), pz = hz - Math.abs(lz); if (pz < px) pt.z = w.z + (lz < 0 ? -hz : hz); else pt.x = lx < 0 ? -hx : hx; } });
+}
+function stepWalk(dt) {
+  let f = 0, sd = 0, turn = 0;
+  if (keys.KeyW || keys.ArrowUp) f++; if (keys.KeyS || keys.ArrowDown) f--; if (keys.KeyD) sd++; if (keys.KeyA) sd--; if (keys.ArrowLeft || keys.KeyQ) turn++; if (keys.ArrowRight || keys.KeyE) turn--;
+  f += -joy.y + hand.f; sd += joy.x; turn += hand.turn; f = Math.max(-1, Math.min(1, f)); sd = Math.max(-1, Math.min(1, sd));
+  walk.yaw += turn * 1.7 * dt;
+  if (hand.zoom) walk.fov = Math.max(25, Math.min(90, walk.fov * (1 - hand.zoom * dt * 1.2)));
+  const sp = (keys.ShiftLeft || keys.ShiftRight) ? 6 : 3.2, sy = Math.sin(walk.yaw), cy = Math.cos(walk.yaw);
+  const dx = (-sy * f + cy * sd) * sp * dt, dz = (-cy * f - sy * sd) * sp * dt, p0 = {x:walk.x, z:walk.z}, pt = {x:walk.x + dx, z:walk.z + dz};
+  collide(pt); walk.x = pt.x; walk.z = pt.z; walk.dist += Math.hypot(walk.x - p0.x, walk.z - p0.z);
+}
+
+// ---------- έλεγχος με το χέρι (κάμερα, MediaPipe, τοπικά) ----------
+const hand = {on:false, f:0, turn:0, rx:0, ry:0, zoom:0, gest:"none", cand:"none", cnt:0, anchor:null, px:0, py:0, busy:false, lastToggle:0, hands:null, stream:null};
+const GNAME = {el:{none:"Δεν βλέπω χέρι", palm:"✋ Παλάμη: κίνηση", fist:"✊ Γροθιά: στοπ", pinch:"🤏 Τσίμπημα: ζουμ", peace:"✌ Παύση / Play", other:"… (ακαθόριστο)"}, en:{none:"No hand seen", palm:"✋ Palm: move", fist:"✊ Fist: stop", pinch:"🤏 Pinch: zoom", peace:"✌ Pause / Play", other:"… (unclear)"}};
+const HLEG = {el:"✋ κράτα την παλάμη ανοιχτή και μετακίνησέ τη: πάνω = μπροστά, κάτω = πίσω, αριστερά/δεξιά = στροφή (εκτός περπατήματος: περιστροφή κάμερας) · ✊ γροθιά = στοπ · 🤏 τσίμπημα και πάνω/κάτω = ζουμ · ✌ δύο δάχτυλα = παύση/play", en:"✋ keep an open palm and move it: up = forward, down = back, left/right = turn (outside walk mode: orbit) · ✊ fist = stop · 🤏 pinch and move up/down = zoom · ✌ two fingers = pause/play"};
+const loadScript = (src) => new Promise((res, rej) => { const e = document.createElement("script"); e.src = src; e.onload = res; e.onerror = () => rej(new Error("load " + src)); document.head.appendChild(e); });
+function handMsg(txt) { document.getElementById("hg").textContent = txt; }
+async function toggleHand() {
+  if (hand.on) return stopHand();
+  const box = document.getElementById("hand"); box.style.display = "block"; document.getElementById("hl").textContent = HLEG[lang]; handMsg(lang === "el" ? "Φόρτωση…" : "Loading…");
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(lang === "el" ? "Η κάμερα θέλει https ή localhost" : "Camera needs https or localhost");
+    await loadScript("mp/hands.js");
+    const v = document.getElementById("hv"); hand.stream = await navigator.mediaDevices.getUserMedia({video:{width:640, height:480, facingMode:"user"}, audio:false}); v.srcObject = hand.stream; await v.play();
+    hand.hands = new Hands({locateFile:(f) => "mp/" + f});
+    hand.hands.setOptions({maxNumHands:1, modelComplexity:MOBILE ? 0 : 1, minDetectionConfidence:0.6, minTrackingConfidence:0.5, selfieMode:false});
+    hand.hands.onResults((r) => handleLandmarks(r.multiHandLandmarks && r.multiHandLandmarks[0]));
+    await hand.hands.initialize(); hand.on = true; handMsg(GNAME[lang].none); buildUI(); hloop();
+  } catch (e) { handMsg((lang === "el" ? "Σφάλμα: " : "Error: ") + (e.message || e)); setTimeout(() => { if (!hand.on) box.style.display = "none"; }, 5000); }
+}
+function stopHand() { hand.on = false; hand.f = hand.turn = hand.rx = hand.ry = hand.zoom = 0; try { hand.stream && hand.stream.getTracks().forEach((t) => t.stop()); } catch (_) {} document.getElementById("hand").style.display = "none"; buildUI(); }
+async function hloop() {
+  if (!hand.on) return; const v = document.getElementById("hv");
+  if (v.readyState >= 2 && !hand.busy) { hand.busy = true; try { await hand.hands.send({image:v}); } catch (_) {} hand.busy = false; }
+  requestAnimationFrame(hloop);
+}
+function classify(lm) {
+  const d = (a, b) => Math.hypot(lm[a].x - lm[b].x, lm[a].y - lm[b].y), size = d(0, 9) || 1e-3;
+  const ext = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([t, pp]) => d(t, 0) > d(pp, 0) * 1.08), n = ext.filter(Boolean).length;
+  if (d(4, 8) / size < 0.3) return "pinch";
+  if (n >= 4) return "palm"; if (ext[0] && ext[1] && !ext[2] && !ext[3]) return "peace"; if (n <= 1) return "fist"; return n >= 3 ? "palm" : "other";
+}
+const ramp = (v) => { const a = Math.abs(v), dead = 0.05; return a < dead ? 0 : Math.min(1, (a - dead) / 0.15) * Math.sign(v); };
+function handleLandmarks(lm) {
+  hand.f = hand.turn = hand.rx = hand.ry = hand.zoom = 0; let g = "none", cx = 0, cy = 0;
+  if (lm) { g = classify(lm); cx = 1 - (lm[0].x + lm[5].x + lm[9].x + lm[17].x) / 4; cy = (lm[0].y + lm[5].y + lm[9].y + lm[17].y) / 4; hand.px = hand.px * 0.5 + cx * 0.5; hand.py = hand.py * 0.5 + cy * 0.5; }
+  if (g === hand.cand) hand.cnt++; else { hand.cand = g; hand.cnt = 1; }
+  if (hand.cnt >= 3 && g !== hand.gest) { hand.gest = g; hand.anchor = lm ? {x:hand.px, y:hand.py} : null; if (g === "peace" && performance.now() - hand.lastToggle > 1200) { hand.lastToggle = performance.now(); playing = !playing; syncPlay(); } }
+  if (hand.gest === "none" || !lm) hand.anchor = null;
+  if (hand.anchor && (hand.gest === "palm" || hand.gest === "pinch")) {
+    const ax = ramp(hand.px - hand.anchor.x), ay = ramp(hand.py - hand.anchor.y);
+    if (hand.gest === "palm") { if (walk.on) { hand.f = -ay; hand.turn = -ax; } else { hand.rx = ax; hand.ry = ay; } } else hand.zoom = -ay;
+  }
+  document.getElementById("hg").textContent = GNAME[lang][hand.gest] || "";
+  const c = document.getElementById("hc"), g2 = c.getContext("2d"); g2.clearRect(0, 0, 320, 240);
+  if (lm) { g2.fillStyle = "#3B82F6"; lm.forEach((q) => { g2.beginPath(); g2.arc((1 - q.x) * 320, q.y * 240, 3, 0, 7); g2.fill(); }); }
+  if (hand.anchor) { g2.strokeStyle = "#22C55E"; g2.lineWidth = 2; g2.beginPath(); g2.arc(hand.anchor.x * 320, hand.anchor.y * 240, 0.05 * 320, 0, 7); g2.stroke(); g2.fillStyle = "#F59E0B"; g2.beginPath(); g2.arc(hand.px * 320, hand.py * 240, 6, 0, 7); g2.fill(); }
+}
+window.__hand = handleLandmarks; window.__walk = walk; window.__hs = hand;
+
 // ---------- κύκλος ζωής ----------
 function resize() { renderer.setSize(innerWidth, innerHeight, false); if (composer) composer.setSize(innerWidth, innerHeight); showRot(); }
 addEventListener("resize", resize);
@@ -756,6 +916,7 @@ function render() {
   worlds.forEach((w) => { updateWorld(w, dt, time); drawTitle(w, T_()[w.key]); });
   { const a = dustG.attributes.position, ar = a.array; for (let k = 0; k < DUST_N; k++) { ar[k*3+1] += dt * (0.05 + (k % 7) * 0.012); ar[k*3] += Math.sin(time * 0.2 + k) * dt * 0.05; if (ar[k*3+1] > 7) ar[k*3+1] = 0; } a.needsUpdate = true; }
   acc += dt; if (acc > 0.1) { acc = 0; hud(); }
+  if (walk.on && !vr) stepWalk(dt); else if (hand.on && !vr) { cam.th -= hand.rx * dt * 1.8; cam.ph = Math.max(0.25, Math.min(1.5, cam.ph - hand.ry * dt * 1.2)); cam.r = Math.max(6, Math.min(40, cam.r * (1 - hand.zoom * dt * 1.2))); if (hand.rx || hand.ry) { tour = false; syncTour(); } }
   applyCamera();
   fpsN++; fpsT += dt;
   if (fpsT >= 2) { const f = fpsN / fpsT; fpsN = 0; fpsT = 0; const fe = document.getElementById("fps"); if (S.fps) fe.textContent = f.toFixed(0) + " FPS";
@@ -763,7 +924,7 @@ function render() {
   if (vr) { renderVR(dt, time); requestAnimationFrame(render); return; }
   const W = innerWidth, H_ = innerHeight;
   renderer.setScissorTest(false); renderer.setRenderTarget(null); renderer.clear();
-  camera.aspect = W / H_; camera.fov = W / H_ < 1 ? 58 : 50; camera.updateProjectionMatrix();
+  camera.aspect = W / H_; camera.fov = walk.on ? walk.fov : (W / H_ < 1 ? 58 : 50); camera.updateProjectionMatrix();
   if (composer) { grade.uniforms.time.value = (time * 7) % 10; composer.render(); } else { renderer.setViewport(0, 0, W, H_); renderer.render(scene, camera); }
   requestAnimationFrame(render);
 }

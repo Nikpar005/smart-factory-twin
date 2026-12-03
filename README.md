@@ -51,6 +51,7 @@ data/raw/        αρχεία C-MAPSS
 src/data.py      φόρτωση, υπολογισμός RUL (cap 125), επιλογή αισθητήρων
 src/baseline.py  random forest baseline, RMSE και NASA score
 src/line_sim.py  προσομοίωση γραμμής παραγωγής (SimPy) με γεγονός διακοπής
+src/make_oof.py  προβλέψεις RUL εκτός δείγματος για τη σύγκριση στρατηγικών του dashboard (data/processed/oof_rul.csv)
 app/             dashboard Streamlit
 notebooks/       notebooks της εργασίας
 reports/figures/ γραφήματα για την αναφορά

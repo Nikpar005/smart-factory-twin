@@ -59,6 +59,13 @@ if "cycle" not in st.session_state or st.session_state.get("unit") != unit:
     st.session_state.unit = unit
     st.session_state.play = False
 
+# Η προώθηση του κύκλου γίνεται ΠΡΙΝ δημιουργηθούν τα widgets (το Streamlit δεν επιτρέπει αλλαγή μετά)
+if st.session_state.pop("advance", False):
+    if st.session_state.cycle < last_cycle:
+        st.session_state.cycle += 1
+    else:
+        st.session_state.play = False
+
 st.sidebar.slider("Τρέχων κύκλος", 1, last_cycle, key="cycle")
 st.sidebar.toggle("Αναπαραγωγή «ζωντανά»", key="play")
 speed = st.sidebar.select_slider("Ταχύτητα", options=["αργά", "κανονικά", "γρήγορα"], value="κανονικά")
@@ -197,9 +204,6 @@ with tab4:
 
 # ---------------- Αναπαραγωγή ----------------
 if st.session_state.play:
-    if st.session_state.cycle < last_cycle:
-        time.sleep({"αργά": 0.6, "κανονικά": 0.25, "γρήγορα": 0.05}[speed])
-        st.session_state.cycle += 1
-        st.rerun()
-    else:
-        st.session_state.play = False
+    time.sleep({"αργά": 0.6, "κανονικά": 0.25, "γρήγορα": 0.05}[speed])
+    st.session_state.advance = True
+    st.rerun()

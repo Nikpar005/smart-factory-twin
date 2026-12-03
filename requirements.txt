@@ -5,7 +5,7 @@ matplotlib
 simpy
 shap
 xgboost
-streamlit
+streamlit>=1.50
 plotly
 fastapi
 uvicorn

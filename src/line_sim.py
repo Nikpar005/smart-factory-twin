@@ -12,8 +12,9 @@ STATIONS = ["Κοπή", "Συναρμολόγηση", "Έλεγχος", "Συσ�
 MEAN_TIME = {"Κοπή": 4.0, "Συναρμολόγηση": 6.0, "Έλεγχος": 4.5, "Συσκευασία": 3.0}  # λεπτά
 
 
-def line_product_hours(downtime_h=0.0, interarrival=7.0, horizon_h=120.0, t0_h=10.0, seed=0):
-    """Συνολικός χρόνος παραμονής όλων των προϊόντων στη γραμμή (προϊόντα-ώρες)."""
+def line_product_hours(downtime_h=0.0, interarrival=7.0, horizon_h=120.0, t0_h=10.0, seed=0, station="Συναρμολόγηση"):
+    """Συνολικός χρόνος παραμονής όλων των προϊόντων στη γραμμή (προϊόντα-ώρες).
+    Η διακοπή αφορά τον σταθμό `station` (προεπιλογή: συναρμολόγηση, το σημείο συμφόρησης)."""
     rng = random.Random(seed)
     env = simpy.Environment()
     machine = {s: simpy.PriorityResource(env, capacity=1) for s in STATIONS}
@@ -35,7 +36,7 @@ def line_product_hours(downtime_h=0.0, interarrival=7.0, horizon_h=120.0, t0_h=1
 
     def breakdown(env):
         yield env.timeout(t0_h * 60)
-        with machine["Συναρμολόγηση"].request(priority=0) as req:
+        with machine[station].request(priority=0) as req:
             yield req
             yield env.timeout(downtime_h * 60)
 
@@ -47,7 +48,18 @@ def line_product_hours(downtime_h=0.0, interarrival=7.0, horizon_h=120.0, t0_h=1
     return sum(finish.get(i, horizon) - a for i, a in enumerate(arrivals)) / 60
 
 
-def extra_product_hours(downtime_h, n=20):
-    """Μέσες επιπλέον προϊόντα-ώρες λόγω διακοπής διάρκειας downtime_h (n επαναλήψεις)."""
-    diffs = [line_product_hours(downtime_h, seed=s) - line_product_hours(0.0, seed=s) for s in range(n)]
+def extra_product_hours(downtime_h, n=20, station="Συναρμολόγηση"):
+    """Μέσες επιπλέον προϊόντα-ώρες λόγω διακοπής διάρκειας downtime_h στον σταθμό `station` (n επαναλήψεις)."""
+    diffs = [line_product_hours(downtime_h, seed=s, station=station) - line_product_hours(0.0, seed=s)
+             for s in range(n)]
     return float(np.mean(diffs)), float(np.std(diffs))
+
+
+def extra_all_stations(downtime_h, n=20):
+    """Το ίδιο για κάθε σταθμό. Η γραμμή αναφοράς (χωρίς διακοπή) υπολογίζεται μία φορά ανά σπόρο."""
+    base = [line_product_hours(0.0, seed=s) for s in range(n)]
+    out = {}
+    for st in STATIONS:
+        diffs = [line_product_hours(downtime_h, seed=s, station=st) - base[s] for s in range(n)]
+        out[st] = (float(np.mean(diffs)), float(np.std(diffs)))
+    return out

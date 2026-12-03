@@ -13,6 +13,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import shap
 import streamlit as st
+import streamlit.components.v1 as components
 from sklearn.ensemble import RandomForestRegressor
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -159,7 +160,7 @@ def live_view(unit, eng, last_cycle, theta, cost_m, cost_f, extra_m, extra_f,
     else:
         st.success(f"**Σύσταση: συνέχιση λειτουργίας.** Η εκτίμηση RUL ({est:.0f}) είναι πάνω από το κατώφλι ({theta}).")
 
-    tab1, tab2, tab3, tab4 = st.tabs(["Κατάσταση μηχανής", "Γιατί (SHAP)", "Γραμμή παραγωγής και κόστος", "Σχετικά"])
+    tab1, tab_hmi, tab2, tab3, tab4 = st.tabs(["Κατάσταση μηχανής", "HMI χειριστή", "Γιατί (SHAP)", "Γραμμή παραγωγής και κόστος", "Σχετικά"])
 
     # ---------------- Καρτέλα 1 ----------------
     with tab1:
@@ -185,6 +186,76 @@ def live_view(unit, eng, last_cycle, theta, cost_m, cost_f, extra_m, extra_f,
                            yaxis_title="Τιμή (0 έως 1)", xaxis_range=[1, last_cycle], height=380,
                            margin=dict(t=50, b=30), legend=dict(orientation="h", y=-0.2))
         c2.plotly_chart(fig2, width="stretch")
+
+    # ---------------- HMI χειριστή ----------------
+    with tab_hmi:
+        warn_level = theta + 20
+        if est <= theta:
+            state, color, label = "alarm", "#dc2626", "ΣΥΝΑΓΕΡΜΟΣ: συντήρηση τώρα"
+        elif est <= warn_level:
+            state, color, label = "warn", "#f59e0b", "ΠΡΟΕΙΔΟΠΟΙΗΣΗ: προγραμματίστε συντήρηση"
+        else:
+            state, color, label = "ok", "#16a34a", "ΚΑΝΟΝΙΚΗ ΛΕΙΤΟΥΡΓΙΑ"
+
+        stations = [("Κοπή", "#6b7280"), ("Συναρμολόγηση", color), ("Έλεγχος", "#6b7280"), ("Συσκευασία", "#6b7280")]
+        boxes, x = [], 20
+        for i, (name, col) in enumerate(stations):
+            boxes.append(f'<rect x="{x}" y="40" width="170" height="90" rx="10" fill="{col}"/>'
+                         f'<text x="{x + 85}" y="82" text-anchor="middle" fill="white" font-size="17" font-weight="700">{name}</text>'
+                         f'<text x="{x + 85}" y="106" text-anchor="middle" fill="white" font-size="12">'
+                         f'{"RUL " + format(est, ".0f") + " κύκλοι" if i == 1 else "δεν παρακολουθείται"}</text>')
+            if i < 3:
+                boxes.append(f'<line x1="{x + 170}" y1="85" x2="{x + 210}" y2="85" stroke="#9ca3af" stroke-width="3"/>'
+                             f'<polygon points="{x + 210},85 {x + 200},79 {x + 200},91" fill="#9ca3af"/>')
+            x += 210
+        components.html(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 170" width="100%" style="max-width:900px;font-family:sans-serif">{"".join(boxes)}'
+                f'<text x="20" y="22" font-size="13" fill="#9ca3af">Γραμμή παραγωγής (ροή προϊόντων από αριστερά προς τα δεξιά)</text>'
+                f'<text x="230" y="158" font-size="12" fill="#9ca3af">▲ σταθμός που παρακολουθεί το twin</text></svg>', height=190)
+        st.html(f'<div style="background:{color};color:white;padding:10px 16px;border-radius:8px;font-weight:700">{label}</div>')
+
+        g1, g2 = st.columns([1, 1])
+        gauge = go.Figure(go.Indicator(
+            mode="gauge+number", value=est, number={"suffix": " κύκλοι"},
+            title={"text": "Εκτιμώμενη RUL"},
+            gauge={"axis": {"range": [0, RUL_CAP]}, "bar": {"color": "#111827"},
+                   "steps": [{"range": [0, theta], "color": "#fca5a5"},
+                             {"range": [theta, warn_level], "color": "#fde68a"},
+                             {"range": [warn_level, RUL_CAP], "color": "#bbf7d0"}],
+                   "threshold": {"line": {"color": "#dc2626", "width": 4}, "value": theta}}))
+        gauge.update_layout(height=300, margin=dict(t=60, b=10, l=30, r=30))
+        g1.plotly_chart(gauge, width="stretch")
+
+        g2.markdown("**Συναγερμοί**")
+        est_past = eng["pred_smooth"].iloc[:t]
+        events = []
+        w_hit = est_past[est_past <= warn_level]
+        a_hit = est_past[est_past <= theta]
+        if len(w_hit):
+            events.append(("warn", int(eng["cycle"].iloc[w_hit.index[0]]), f"RUL ≤ {warn_level}: προγραμματίστε συντήρηση"))
+        if len(a_hit):
+            events.append(("alarm", int(eng["cycle"].iloc[a_hit.index[0]]), f"RUL ≤ {theta}: συντήρηση τώρα"))
+        if not events:
+            g2.success("Κανένας ενεργός συναγερμός.")
+        for level, cyc, msg in events:
+            key = f"ack_{unit}_{level}"
+            icon = "🔴" if level == "alarm" else "🟡"
+            acked = st.session_state.get(key, False)
+            c_a, c_b = g2.columns([4, 1])
+            c_a.markdown(f"{icon} Κύκλος {cyc}: {msg}" + ("  ✅ *επιβεβαιώθηκε*" if acked else ""))
+            if not acked and c_b.button("ACK", key=f"btn_{key}"):
+                st.session_state[key] = True
+                st.rerun(scope="fragment")
+
+        g2.markdown("**Ενέργειες χειριστή**")
+        wo_key = f"wo_{unit}"
+        if g2.button("Δημιουργία εντολής εργασίας συντήρησης", key=f"btn_{wo_key}", disabled=(state == "ok")):
+            st.session_state[wo_key] = t
+            st.rerun(scope="fragment")
+        if wo_key in st.session_state:
+            g2.info(f"Εντολή εργασίας δημιουργήθηκε στον κύκλο {st.session_state[wo_key]} "
+                    f"(προσομοίωση, δεν αποστέλλεται πουθενά).")
+        g2.caption("Το κουμπί ενεργοποιείται μόνο όταν υπάρχει προειδοποίηση ή συναγερμός. "
+                   "Στο δίκτυο ενός πραγματικού εργοστασίου η εντολή θα έφευγε προς το σύστημα συντήρησης (CMMS).")
 
     # ---------------- Καρτέλα 2 ----------------
     with tab2:

@@ -65,6 +65,7 @@ body.vr #vrexit{display:block}
 <script>
 "use strict";
 const Q = new URLSearchParams(location.search);
+const SHOW_VR = Q.get("vr") !== null; // το VR είναι κρυμμένο προς το παρόν· ανοίγει με ?vr=0 (κουμπί) ή ?vr=1 (απευθείας)
 let lang = Q.get("lang") === "en" ? "en" : (Q.get("lang") === "el" ? "el" : ((navigator.language || "").startsWith("el") ? "el" : "en"));
 const TXT = {
   el: {sub:"Οπτικοποίηση του twin · προϋπολογισμένα δεδομένα, προσομοίωση", chip:"ΠΡΟΣΟΜΟΙΩΣΗ · καμία σύνδεση με φυσικές μηχανές",
@@ -413,10 +414,10 @@ function hud() {
 function buildUI() {
   const n = T_(), s = document.getElementById("scen");
   s.innerHTML = ["A", "B", "C", "S"].map((m) => `<button data-m="${m}" class="${m === mode ? "on" : ""}">${n[m]}</button>`).join("") +
-    `<button id="tourb" class="${tour ? "on" : ""}">${n.tour}</button><button id="vrb">${n.vr}</button><button id="resetb">${n.reset}</button>`;
+    `<button id="tourb" class="${tour ? "on" : ""}">${n.tour}</button>${SHOW_VR ? `<button id="vrb">${n.vr}</button>` : ""}<button id="resetb">${n.reset}</button>`;
   s.querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => setMode(b.dataset.m));
   document.getElementById("tourb").onclick = () => { tour = !tour; syncTour(); };
-  document.getElementById("vrb").onclick = enterVR; document.getElementById("resetb").onclick = () => { setMode(mode); };
+  if (SHOW_VR) document.getElementById("vrb").onclick = enterVR; document.getElementById("resetb").onclick = () => { setMode(mode); };
   document.getElementById("sub").textContent = n.sub; document.getElementById("chip").textContent = n.chip;
   document.getElementById("lang").textContent = lang === "el" ? "EN" : "ΕΛ";
   document.documentElement.lang = lang; worlds.forEach((w) => w.machines.forEach((m) => m.lastKey = "")); worlds.forEach((w) => w.titleKey = null);

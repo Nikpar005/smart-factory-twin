@@ -23,6 +23,7 @@ NASA C-MAPSS, υποσύνολο **FD001** (100 προσομοιωμένοι κ�
 | `02_line_simulation.ipynb` | Προσομοίωση γραμμής 4 σταθμών, σημείο συμφόρησης, σενάρια | [Άνοιγμα](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/02_line_simulation.ipynb) |
 | `03_maintenance_strategies.ipynb` | Ενοποίηση RUL και προσομοίωσης, σύγκριση στρατηγικών συντήρησης | [Άνοιγμα](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/03_maintenance_strategies.ipynb) |
 | `04_lstm_rul.ipynb` | Εκτίμηση RUL με LSTM (PyTorch), σύγκριση με random forest και επίδραση στο κόστος | [Άνοιγμα](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/04_lstm_rul.ipynb) |
+| `05_shap_explainability.ipynb` | Ερμηνευσιμότητα του μοντέλου RUL με SHAP και σύγκριση με LIME | [Άνοιγμα](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/05_shap_explainability.ipynb) |
 
 ## Εκτέλεση τοπικά
 
@@ -49,7 +50,7 @@ reports/figures/ γραφήματα για την αναφορά
 - [x] Προσομοίωση γραμμής (SimPy)
 - [x] Απόφαση συντήρησης και σύγκριση στρατηγικών
 - [x] LSTM
-- [ ] SHAP
+- [x] SHAP
 - [ ] Dashboard (Streamlit)
 - [ ] Αναφορά και παρουσίαση
 - [ ] Προαιρετικά: VR και έλεγχος με το χέρι
@@ -69,5 +70,7 @@ reports/figures/ γραφήματα για την αναφορά
 | Ιδανική (άνω όριο) | 5,0 | 91% |
 
 Με το LSTM το κόστος της προβλεπτικής στρατηγικής παραμένει περίπου 5,2 €/ώρα (notebook 04): η καλύτερη ακρίβεια δεν αλλάζει το οικονομικό αποτέλεσμα.
+
+Με το SHAP, ο αισθητήρας s11 καθορίζει κυρίως την εκτίμηση RUL του random forest (notebook 05), και η LIME είναι λιγότερο σταθερή από το SHAP.
 
 Τα κόστη προκύπτουν από παραδοχές (βλ. notebook 03, ενότητα 2).

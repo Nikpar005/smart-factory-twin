@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Smart Factory Twin 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0B1018;--panel:#131B26;--line:#243041;--text:#E6EAF0;--muted:#8A97A8;--primary:#3B82F6;--ok:#22C55E;--warn:#F59E0B;--alarm:#EF4444;--maint:#22D3EE}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;overflow:hidden;touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;left:0;right:0;pointer-events:none;padding:10px 12px;z-index:5}
+.top{top:0;display:flex;flex-direction:column;gap:8px}
+.bottom{bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.brand{font-weight:600;font-size:15px}.sub{font-size:11px;color:var(--muted)}
+.chip{font-size:10.5px;font-weight:500;color:#9CC1FF;border:1px solid #2B4C86;background:#10223Fcc;padding:3px 8px;border-radius:4px;white-space:nowrap}
+button,.btn{pointer-events:auto;font:500 12.5px Inter,sans-serif;color:var(--text);background:#131B26ee;border:1px solid var(--line);border-radius:5px;padding:8px 11px;min-height:36px}
+button.on{background:var(--primary);border-color:var(--primary)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.card{pointer-events:auto;background:#131B26ee;border:1px solid var(--line);border-radius:6px}
+.kpis{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.kpi{background:#131B26dd;border:1px solid var(--line);border-left:3px solid var(--primary);border-radius:6px;padding:6px 10px;min-width:92px}
+.kpi .l{font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.kpi .v{font:600 18px 'IBM Plex Mono',monospace;white-space:nowrap}
+.note{background:#131B26ee;border:1px solid var(--line);border-left:4px solid var(--primary);border-radius:6px;padding:9px 12px;font-size:13px;line-height:1.4;margin-bottom:8px;max-width:760px}
+.note.ok{border-left-color:var(--ok)}.note.warn{border-left-color:var(--warn)}.note.alarm{border-left-color:var(--alarm)}.note.maint{border-left-color:var(--maint)}
+.tl{display:flex;gap:10px;align-items:center;background:#131B26ee;border:1px solid var(--line);border-radius:6px;padding:6px 10px;pointer-events:auto}
+.tl input{flex:1;accent-color:var(--primary);height:28px}
+.tl .t{font:600 13px 'IBM Plex Mono',monospace;min-width:48px;text-align:right}
+#panel{position:fixed;right:10px;top:96px;width:min(320px,calc(100vw - 20px));z-index:6;padding:12px;display:none}
+#panel h3{margin:0 0 2px;font-size:14px}#panel .s{font-size:11px;color:var(--muted);margin-bottom:8px}
+#panel canvas{width:100%;height:120px;display:block;background:#0B1018;border:1px solid var(--line);border-radius:4px}
+#panel .sh{font-size:12px;margin-top:8px;line-height:1.5}#panel .sh b{font-family:'IBM Plex Mono',monospace;font-weight:600}
+#panel .x{position:absolute;right:6px;top:6px;padding:2px 8px;min-height:26px}
+body.vr .hud,body.vr #panel{display:none}
+#vrexit{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9;display:none}
+body.vr #vrexit{display:block}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:20;font-size:14px;color:var(--muted)}
+@media(max-width:600px){button,.btn{padding:6px 9px;font-size:11.5px;min-height:32px}.seg{gap:5px}.kpi{min-width:78px;padding:5px 8px}.kpi .v{font-size:15px}.note{font-size:12px}}
+</style>
+</head>
+<body>
+<div id="load">Φόρτωση… / Loading…</div>
+<canvas id="c"></canvas>
+<div class="hud top">
+  <div class="row" style="justify-content:space-between;align-items:flex-start">
+    <div><div class="brand">Smart Factory Twin · 3D</div><div class="sub" id="sub"></div></div>
+    <div class="row"><span class="chip" id="chip"></span><button id="lang">EN</button></div>
+  </div>
+  <div class="seg" id="scen"></div>
+</div>
+<div id="panel" class="card"><button class="x" id="px">✕</button><h3 id="ph"></h3><div class="s" id="ps"></div><canvas id="pc" width="600" height="240"></canvas><div class="sh" id="psh"></div></div>
+<button id="vrexit">✕</button>
+<div class="hud bottom">
+  <div class="kpis" id="kpis"></div>
+  <div class="note" id="note"></div>
+  <div class="row" style="margin-bottom:8px;pointer-events:none" id="ctl"></div>
+  <div class="tl"><button id="play">❚❚</button><input type="range" id="tl" step="0.01"><span class="t" id="tt"></span></div>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+"use strict";
+const Q = new URLSearchParams(location.search);
+let lang = Q.get("lang") === "en" ? "en" : (Q.get("lang") === "el" ? "el" : ((navigator.language || "").startsWith("el") ? "el" : "en"));
+const TXT = {
+  el: {sub:"Οπτικοποίηση του twin · προϋπολογισμένα δεδομένα, προσομοίωση", chip:"ΠΡΟΣΟΜΟΙΩΣΗ · καμία σύνδεση με φυσικές μηχανές",
+    A:"Με συντήρηση", B:"Χωρίς συντήρηση", C:"Συντήρηση + τυχαία βλάβη", S:"Δίπλα-δίπλα", tour:"Περιήγηση", vr:"VR", reset:"Κάμερα",
+    time:"Ώρα", wip:"Προϊόντα στη γραμμή", cost:"Κόστος συμβάντων", rul:"RUL", cyc:"κύκλοι", est:"Εκτιμώμενη RUL", theta:"κατώφλι θ",
+    st:{ok:"ΚΑΝΟΝΙΚΑ",warn:"ΠΡΟΕΙΔΟΠΟΙΗΣΗ",alarm:"ΣΥΝΑΓΕΡΜΟΣ",maint:"ΣΕ ΣΥΝΤΗΡΗΣΗ",fail:"ΒΛΑΒΗ"},
+    names:{"Κοπή":"Κοπή","Συναρμολόγηση":"Συναρμολόγηση","Έλεγχος":"Έλεγχος","Συσκευασία":"Συσκευασία"},
+    shap:"Κυριότεροι αισθητήρες (SHAP) την ώρα της εντολής", tap:"Άγγιξε μια μηχανή για λεπτομέρειες.", engine:"κινητήρας",
+    n_ok:"<b>Κανονική λειτουργία.</b> Το twin εκτιμά πόσους κύκλους ζωής απομένουν σε κάθε μηχανή. Όλα πράσινα.",
+    n_warn:(t)=>`<b>Προειδοποίηση στη Συναρμολόγηση.</b> Η εκτιμώμενη RUL έπεσε κάτω από ${D.warn} κύκλους. Η μηχανή δεν έχει χαλάσει, αλλά το twin προτείνει συντήρηση.`,
+    n_order:(t)=>`<b>Εντολή συντήρησης (προσομοιωμένη).</b> Η Συναρμολόγηση σταματά ${2} ώρες και οι ουρές μεγαλώνουν.`,
+    n_prev:(r)=>`<b>✔ Δεν χάλασε τίποτα.</b> Χωρίς τη συντήρηση θα έσπαγε σε ~${D.true_at_order} κύκλους (ώρα ${D.t_fail}). Κόστος ${fmt(D.cost_m["Συναρμολόγηση"])} € αντί για ${fmt(D.cost_f["Συναρμολόγηση"])} € (εξοικονόμηση ≈ ${fmt(D.cost_f["Συναρμολόγηση"]-D.cost_m["Συναρμολόγηση"])} €).`,
+    n_Bpre:(t)=>`<b>Χωρίς συντήρηση.</b> Η Συναρμολόγηση συνεχίζει να δουλεύει προς το τέλος της ζωής της: χάνει RUL κάθε κύκλο.`,
+    n_Bfail:(t)=>`<b>Βλάβη στη Συναρμολόγηση (ώρα ${D.t_fail}).</b> Απρογραμμάτιστη στάση ${8} ωρών, η γραμμή γεμίζει ουρές. Κόστος ${fmt(D.cost_f["Συναρμολόγηση"])} €.`,
+    n_Cfail:(t)=>`<b>Τυχαία βλάβη στην Κοπή, χωρίς προειδοποίηση.</b> Στάση ${8} ωρών. Κόστος ${fmt(D.cost_f["Κοπή"])} € αντί για ${fmt(D.cost_m["Κοπή"])} € της προγραμματισμένης συντήρησης.`,
+    sbs:(t)=>`<b>Αριστερά με συντήρηση, δεξιά χωρίς.</b> Στην ώρα ${D.t_fail} η δεξιά Συναρμολόγηση χαλάει, η αριστερή δουλεύει κανονικά.`,
+    vrhelp:"Βάλε το κινητό στο κουτί VR. Άγγιξε για παύση."},
+  en: {sub:"Visualization of the twin · precomputed data, simulation", chip:"SIMULATION · no connection to physical machines",
+    A:"With maintenance", B:"Without maintenance", C:"Maintenance + random failure", S:"Side by side", tour:"Tour", vr:"VR", reset:"Camera",
+    time:"Time", wip:"Products on the line", cost:"Event cost", rul:"RUL", cyc:"cycles", est:"Estimated RUL", theta:"threshold θ",
+    st:{ok:"NORMAL",warn:"WARNING",alarm:"ALARM",maint:"IN MAINTENANCE",fail:"FAILURE"},
+    names:{"Κοπή":"Cutting","Συναρμολόγηση":"Assembly","Έλεγχος":"Inspection","Συσκευασία":"Packaging"},
+    shap:"Top sensors (SHAP) at the time of the order", tap:"Tap a machine for details.", engine:"engine",
+    n_ok:"<b>Normal operation.</b> The twin estimates how many cycles of life remain in each machine. All green.",
+    n_warn:(t)=>`<b>Warning at Assembly.</b> The estimated RUL fell below ${D.warn} cycles. The machine has not failed, but the twin recommends maintenance.`,
+    n_order:(t)=>`<b>Maintenance order (simulated).</b> Assembly stops for ${2} hours and queues grow.`,
+    n_prev:(r)=>`<b>✔ Nothing broke.</b> Without the maintenance it would have failed in ~${D.true_at_order} cycles (hour ${D.t_fail}). Cost €${fmt(D.cost_m["Συναρμολόγηση"])} instead of €${fmt(D.cost_f["Συναρμολόγηση"])} (saving ≈ €${fmt(D.cost_f["Συναρμολόγηση"]-D.cost_m["Συναρμολόγηση"])}).`,
+    n_Bpre:(t)=>`<b>No maintenance.</b> Assembly keeps running towards the end of its life: it loses RUL every cycle.`,
+    n_Bfail:(t)=>`<b>Failure at Assembly (hour ${D.t_fail}).</b> Unplanned ${8}-hour stop, queues pile up. Cost €${fmt(D.cost_f["Συναρμολόγηση"])}.`,
+    n_Cfail:(t)=>`<b>Random failure at Cutting, no warning.</b> ${8}-hour stop. Cost €${fmt(D.cost_f["Κοπή"])} instead of €${fmt(D.cost_m["Κοπή"])} for planned maintenance.`,
+    sbs:(t)=>`<b>Left with maintenance, right without.</b> At hour ${D.t_fail} the right Assembly fails while the left one keeps running.`,
+    vrhelp:"Put the phone in the VR viewer. Tap to pause."}
+};
+const fmt = (x) => Math.round(x).toString().replace(/\B(?=(\d{3})+(?!\d))/g, lang === "el" ? "." : ",");
+const T_ = () => TXT[lang];
+const COL = {ok:0x22C55E, warn:0xF59E0B, alarm:0xEF4444, maint:0x22D3EE, fail:0xEF4444};
+const HEX = (c) => "#" + c.toString(16).padStart(6, "0");
+const DOWN = (l) => l === "maint" || l === "fail";
+let D = null;
+const XS = [-6.3, -2.1, 2.1, 6.3];
+
+// ---------- three.js ----------
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:"high-performance"});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0B1018);
+scene.fog = new THREE.Fog(0x0B1018, 22, 60);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 120);
+scene.add(new THREE.HemisphereLight(0x8aa4cc, 0x10151e, 0.7));
+const sun = new THREE.DirectionalLight(0xffffff, 0.8); sun.position.set(6, 12, 8); scene.add(sun);
+
+// podlaga
+const floorMat = new THREE.MeshStandardMaterial({color:0x0f1621, metalness:0.6, roughness:0.45});
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), floorMat); floor.rotation.x = -Math.PI/2; scene.add(floor);
+const grid = new THREE.GridHelper(80, 80, 0x1e2a3c, 0x16202e); grid.position.y = 0.01; scene.add(grid);
+
+function glowTex() {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d"), r = g.createRadialGradient(64,64,0,64,64,64);
+  r.addColorStop(0,"rgba(255,255,255,1)"); r.addColorStop(0.25,"rgba(255,255,255,.45)"); r.addColorStop(1,"rgba(255,255,255,0)");
+  g.fillStyle = r; g.fillRect(0,0,128,128); return new THREE.CanvasTexture(c);
+}
+const GLOW = glowTex();
+function stripeTex() {
+  const c = document.createElement("canvas"); c.width = 128; c.height = 32; const g = c.getContext("2d");
+  g.fillStyle = "#1a2331"; g.fillRect(0,0,128,32); g.fillStyle = "#222d3f";
+  for (let i = 0; i < 8; i++) g.fillRect(i*16, 0, 6, 32);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 1); return t;
+}
+const metal = new THREE.MeshStandardMaterial({color:0x3a4658, metalness:0.75, roughness:0.4});
+const metalL = new THREE.MeshStandardMaterial({color:0x8a97a8, metalness:0.85, roughness:0.3});
+const accent = new THREE.MeshStandardMaterial({color:0x3B82F6, metalness:0.3, roughness:0.5, emissive:0x1d4ed8, emissiveIntensity:0.35});
+const boxMat = new THREE.MeshStandardMaterial({color:0xc9a26b, roughness:0.7, metalness:0.05});
+const box = (w,h,d,m,x=0,y=0,z=0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m); o.position.set(x,y,z); return o; };
+
+function label(w, h) {
+  const c = document.createElement("canvas"); c.width = 512; c.height = Math.round(512*h/w);
+  const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthTest:false}));
+  spr.scale.set(w, h, 1); spr.renderOrder = 10; spr.userData.canvas = c; spr.userData.tex = tex; return spr;
+}
+
+function buildMachine(name, i) {
+  const g = new THREE.Group(); g.position.x = XS[i];
+  g.add(box(2.6, 0.3, 2.2, metal, 0, 0.15, 0));
+  g.add(box(2.7, 0.05, 2.3, accent, 0, 0.32, 0));
+  const parts = {};
+  if (name === "Κοπή") {
+    g.add(box(0.2, 2.2, 0.2, metal, -1.0, 1.4, -0.9)); g.add(box(0.2, 2.2, 0.2, metal, -1.0, 1.4, 0.9)); g.add(box(0.25, 0.25, 2.0, metal, -1.0, 2.4, 0));
+    const disc = new THREE.Group(); const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.07, 28), metalL); cyl.rotation.x = Math.PI/2; disc.add(cyl);
+    for (let k = 0; k < 14; k++) { const a = k/14*Math.PI*2, t = box(0.18, 0.18, 0.06, metalL, Math.cos(a)*0.78, Math.sin(a)*0.78, 0); t.rotation.z = a; disc.add(t); }
+    disc.position.set(0, 1.35, 0); g.add(disc); parts.disc = disc;
+    g.add(box(0.1, 1.2, 0.1, metal, 0, 2.1, 0));
+    g.add(box(0.1, 0.1, 1.9, metal, 0, 2.7, 0).clone());
+  } else if (name === "Συναρμολόγηση") {
+    g.add(box(0.7, 0.9, 0.7, metal, -0.8, 0.8, -0.7));
+    const a1 = new THREE.Group(); a1.position.set(-0.8, 1.3, -0.7); a1.add(box(0.28, 1.5, 0.28, accent, 0, 0.75, 0));
+    const a2 = new THREE.Group(); a2.position.set(0, 1.5, 0); a2.add(box(1.5, 0.24, 0.24, metalL, 0.7, 0, 0));
+    const hand = box(0.25, 0.5, 0.25, metal, 1.5, -0.25, 0); a2.add(hand); a1.add(a2); g.add(a1);
+    parts.a1 = a1; parts.a2 = a2;
+    g.add(box(0.15, 1.4, 0.15, metal, 1.0, 1.0, 0.9)); g.add(box(0.15, 1.4, 0.15, metal, 1.0, 1.0, -0.9)); g.add(box(0.15, 0.15, 2.0, metal, 1.0, 1.7, 0));
+  } else if (name === "Έλεγχος") {
+    g.add(box(0.2, 2.0, 0.2, metal, -0.9, 1.3, -0.95)); g.add(box(0.2, 2.0, 0.2, metal, -0.9, 1.3, 0.95)); g.add(box(0.2, 0.25, 2.1, metal, -0.9, 2.3, 0));
+    g.add(box(0.2, 2.0, 0.2, metal, 0.9, 1.3, -0.95)); g.add(box(0.2, 2.0, 0.2, metal, 0.9, 1.3, 0.95)); g.add(box(0.2, 0.25, 2.1, metal, 0.9, 2.3, 0));
+    g.add(box(2.0, 0.2, 0.2, metal, 0, 2.3, 0)); const cam = box(0.5, 0.35, 0.5, accent, 0, 2.05, 0); g.add(cam);
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 1.7), new THREE.MeshBasicMaterial({color:0x22D3EE, transparent:true, opacity:0.55, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, depthWrite:false}));
+    beam.position.set(0, 1.2, 0); beam.rotation.y = Math.PI/2; const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), new THREE.MeshBasicMaterial({color:0x22D3EE, transparent:true, opacity:0.1, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, depthWrite:false}));
+    sheet.rotation.y = Math.PI/2; sheet.position.set(0, 1.25, 0); const scan = new THREE.Group(); scan.add(sheet); scan.add(beam); g.add(scan); parts.scan = scan;
+  } else {
+    g.add(box(0.2, 2.4, 0.2, metal, -1.0, 1.5, -0.95)); g.add(box(0.2, 2.4, 0.2, metal, -1.0, 1.5, 0.95)); g.add(box(0.2, 2.4, 0.2, metal, 1.0, 1.5, -0.95)); g.add(box(0.2, 2.4, 0.2, metal, 1.0, 1.5, 0.95));
+    g.add(box(2.2, 0.2, 2.1, metal, 0, 2.7, 0));
+    const press = new THREE.Group(); press.add(box(1.5, 0.15, 1.5, accent, 0, 0, 0)); press.add(box(0.15, 1.1, 0.15, metalL, 0, 0.6, 0)); press.position.set(0, 1.9, 0); g.add(press); parts.press = press;
+  }
+  // sygnalizatoras
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshStandardMaterial({color:0x22C55E, emissive:0x22C55E, emissiveIntensity:1.2}));
+  beacon.position.set(1.05, 2.95, 0.8); g.add(beacon);
+  const pole = box(0.06, 0.5, 0.06, metal, 1.05, 2.65, 0.8); g.add(pole);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:0x22C55E, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false}));
+  glow.scale.set(1.8, 1.8, 1); glow.position.copy(beacon.position); g.add(glow);
+  const light = new THREE.PointLight(0x22C55E, 1.0, 7); light.position.set(0, 2.6, 1.2); g.add(light);
+  const lab = label(3.5, 1.75); lab.position.set(0, 4.45, 0); g.add(lab);
+  // skres kai kapnos
+  const N = 36, pos = new Float32Array(N*3), vel = [];
+  for (let k = 0; k < N; k++) vel.push([Math.random()-0.5, Math.random()*2+1, Math.random()-0.5, Math.random()]);
+  const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(pg, new THREE.PointsMaterial({color:0xffa24a, size:0.14, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false}));
+  pts.frustumCulled = false; g.add(pts);
+  g.traverse((o) => { if (o.isMesh) o.userData.station = i; });
+  return {name, i, g, parts, beacon, glow, light, lab, pts, vel, anim:0, lastKey:""};
+}
+
+function buildWorld(key, z) {
+  const grp = new THREE.Group(); grp.position.z = z; scene.add(grp);
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(22, 0.16, 1.3), new THREE.MeshStandardMaterial({map:stripeTex(), roughness:0.6, metalness:0.3}));
+  belt.position.set(0, 0.42, 0); grp.add(belt);
+  grp.add(box(22, 0.1, 0.12, metalL, 0, 0.5, 0.7)); grp.add(box(22, 0.1, 0.12, metalL, 0, 0.5, -0.7));
+  const machines = D.stations.map((n, i) => { const m = buildMachine(n, i); grp.add(m.g); return m; });
+  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.3, 0.34), boxMat, 4*48 + 16);
+  inst.frustumCulled = false; grp.add(inst);
+  const title = label(6.6, 0.95); title.position.set(0, 5.9, 0); grp.add(title);
+  const flow = []; for (let k = 0; k < 14; k++) flow.push({x:-10 + k*1.4});
+  return {key, z, grp, belt, machines, inst, flow, title, data: D.worlds[key]};
+}
+
+let worlds = [], mode = "A", t = 185, playing = true, speedMul = 1, tour = false, vr = false;
+const cam = {th: 0.0, ph: 1.12, r: 15.5, tx: 0, ty: 1.4, tz: 0};
+
+function clearWorlds() { worlds.forEach((w) => scene.remove(w.grp)); worlds = []; }
+function setMode(m) {
+  mode = m; clearWorlds();
+  if (m === "S") { worlds = [buildWorld("A", -6.5), buildWorld("B", 6.5)]; cam.r = 27; cam.ph = 1.05; cam.ty = 1.5; }
+  else { worlds = [buildWorld(m, 0)]; cam.r = 15.5; cam.ph = 1.12; cam.ty = 1.4; }
+  document.querySelectorAll("#scen button[data-m]").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+  closePanel();
+}
+
+// ---------- ετικέτες ----------
+function drawLabel(m, st, est, unit) {
+  const key = st + "|" + Math.round(est) + "|" + lang;
+  if (key === m.lastKey) return; m.lastKey = key;
+  const c = m.lab.userData.canvas, g = c.getContext("2d"), w = c.width, h = c.height;
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = "rgba(19,27,38,.92)"; g.strokeStyle = "#243041"; g.lineWidth = 3;
+  g.beginPath(); g.roundRect ? g.roundRect(4, 4, w-8, h-8, 14) : g.rect(4, 4, w-8, h-8); g.fill(); g.stroke();
+  const col = HEX(COL[st]);
+  g.fillStyle = col; g.fillRect(4, 4, 10, h-8);
+  g.fillStyle = "#E6EAF0"; g.font = "600 36px Inter, sans-serif"; g.fillText(T_().names[m.name], 34, 52);
+  g.fillStyle = "#8A97A8"; g.font = "500 24px Inter, sans-serif"; g.fillText(T_().engine + " " + unit, 34, 84);
+  g.fillStyle = col; g.font = "600 21px Inter, sans-serif"; g.textAlign = "right"; g.fillText(T_().st[st], w-22, 50); g.textAlign = "left";
+  g.fillStyle = "#E6EAF0"; g.font = "600 76px 'IBM Plex Mono', monospace"; g.fillText(DOWN(st) ? "—" : String(Math.round(est)), 34, 168);
+  g.fillStyle = "#8A97A8"; g.font = "500 26px Inter, sans-serif"; g.fillText("RUL", 34 + (DOWN(st) ? 70 : 100) + (Math.round(est) >= 100 ? 40 : 0), 168);
+  const bx = 34, by = h-52, bw = w-68;
+  g.fillStyle = "#0B1018"; g.fillRect(bx, by, bw, 18);
+  if (!DOWN(st)) { g.fillStyle = col; g.fillRect(bx, by, bw*Math.min(1, est/D.cap), 18); }
+  g.fillStyle = "#C9D3E0"; g.fillRect(bx + bw*D.theta/D.cap, by-6, 2, 30); g.fillRect(bx + bw*D.warn/D.cap, by-6, 2, 30);
+  m.lab.userData.tex.needsUpdate = true;
+}
+function drawTitle(w, text) {
+  const key = text; if (w.titleKey === key) return; w.titleKey = key;
+  const c = w.title.userData.canvas, g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height);
+  g.fillStyle = "rgba(16,34,63,.9)"; g.strokeStyle = "#2B4C86"; g.lineWidth = 3; g.fillRect(4, 4, c.width-8, c.height-8); g.strokeRect(4, 4, c.width-8, c.height-8);
+  g.fillStyle = "#9CC1FF"; let fs = 40; g.font = "600 " + fs + "px Inter, sans-serif";
+  while (g.measureText(text).width > c.width - 40 && fs > 18) { fs -= 2; g.font = "600 " + fs + "px Inter, sans-serif"; }
+  g.textAlign = "center"; g.fillText(text, c.width/2, c.height/2 + fs/3); g.textAlign = "left";
+  w.title.userData.tex.needsUpdate = true;
+}
+
+// ---------- ενημέρωση σκηνής ----------
+const tmpM = new THREE.Matrix4(), tmpP = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(1,1,1);
+const lv = (w, i, tt) => w.data.state[D.stations[i]][Math.max(0, Math.min(D.H, Math.floor(tt)))];
+const estAt = (w, i, tt) => {
+  const a = w.data.state[D.stations[i]], k = Math.max(0, Math.min(D.H - 1, Math.floor(tt))), f = tt - k;
+  return a[k][0] * (1 - f) + a[k+1][0] * f;
+};
+function updateWorld(w, dt, time) {
+  const tt = Math.max(1, t);
+  let qn = 0;
+  w.machines.forEach((m, i) => {
+    const [, level, cyc] = lv(w, i, tt), est = estAt(w, i, tt), run = !DOWN(level);
+    const target = playing || true ? (run ? 1 : 0) : 0; m.anim += (target - m.anim) * Math.min(1, dt * 4);
+    const sp = m.anim * (playing ? 1 : 0.0);
+    m.phase = (m.phase || 0) + dt * sp * speedMul;
+    const col = COL[level];
+    m.beacon.material.color.setHex(col); m.beacon.material.emissive.setHex(col); m.glow.material.color.setHex(col); m.light.color.setHex(col);
+    const pulse = level === "alarm" || level === "fail" ? 0.6 + 0.4 * Math.sin(time * 9) : 1;
+    m.beacon.material.emissiveIntensity = 0.5 + 1.2 * pulse; m.glow.material.opacity = 0.5 + 0.5 * pulse; m.light.intensity = 0.7 + 1.3 * pulse * (level === "ok" ? 0.4 : 1);
+    if (m.parts.disc) m.parts.disc.rotation.z -= dt * 9 * sp * speedMul;
+    if (m.parts.a1) { m.parts.a1.rotation.z = Math.sin(m.phase * 1.6) * 0.45 * (m.anim > 0.05 ? 1 : 0) + 0.15; m.parts.a2.rotation.z = -0.6 + Math.sin(m.phase * 1.6 + 1) * 0.5; m.parts.a1.rotation.y = Math.sin(m.phase * 0.8) * 0.5; }
+    if (m.parts.scan) m.parts.scan.position.x = Math.sin(m.phase * 2.2) * 0.65;
+    if (m.parts.press) m.parts.press.position.y = 1.55 + Math.sin(m.phase * 2.4) * 0.45;
+    if (level === "fail" || level === "alarm") m.g.position.y = Math.sin(time * 38) * 0.008 * (level === "fail" ? 0.0 : 1); else m.g.position.y = 0;
+    drawLabel(m, level, est, D.units[m.name]);
+    // σπίθες
+    const attr = m.pts.geometry.attributes.position, arr = attr.array;
+    m.pts.visible = level === "fail";
+    if (m.pts.visible) for (let k = 0; k < m.vel.length; k++) {
+      const v = m.vel[k]; v[3] += dt * 1.4; if (v[3] > 1) { v[3] = 0; v[0] = (Math.random()-0.5)*2.2; v[1] = Math.random()*2.4+1.2; v[2] = (Math.random()-0.5)*2.2; }
+      arr[k*3] = (Math.random()-0.5)*0.6 + v[0]*v[3]*0.7; arr[k*3+1] = 1.6 + v[1]*v[3] - 2.2*v[3]*v[3]; arr[k*3+2] = (Math.random()-0.5)*0.6 + v[2]*v[3]*0.7;
+    }
+    attr.needsUpdate = true;
+    // ουρά (πραγματικά δεδομένα SimPy)
+    const q = Math.min(48, Math.round(w.data.queues[D.stations[i]][Math.min(D.H, Math.floor(tt))]));
+    for (let k = 0; k < 48; k++) {
+      const idx = i*48 + k;
+      if (k < q) {
+        const col_ = k % 4, row = Math.floor(k / 4) % 3, layer = Math.floor(k / 12);
+        tmpP.set(XS[i] - 1.55 - col_ * 0.38, 0.65 + layer * 0.32, (row - 1) * 0.36);
+        tmpM.compose(tmpP, tmpQ.identity(), tmpS);
+      } else tmpM.compose(tmpP.set(0, -5, 0), tmpQ.identity(), tmpS);
+      w.inst.setMatrixAt(idx, tmpM);
+    }
+    qn += q;
+  });
+  // κινούμενα κουτιά πάνω στην ταινία (διακοσμητικά)
+  const anyDown = w.machines.map((m, i) => DOWN(lv(w, i, tt)[1]));
+  const flowSp = 1.5 * (playing ? 1 : 0) * speedMul;
+  w.flow.forEach((b, k) => {
+    b.x += dt * flowSp;
+    for (let i = 0; i < 4; i++) if (anyDown[i] && b.x > XS[i] - 1.7 && b.x < XS[i] - 1.45 + dt * 3) { b.x = -10.5; }
+    if (b.x > 10.5) b.x = -10.5;
+    tmpM.compose(tmpP.set(b.x, 0.67, 0), tmpQ.identity(), tmpS); w.inst.setMatrixAt(4*48 + k, tmpM);
+  });
+  w.inst.instanceMatrix.needsUpdate = true;
+  w.belt.material.map.offset.x -= dt * 0.04 * (playing ? 1 : 0) * speedMul * (anyDown.some(Boolean) ? 0.5 : 1);
+}
+
+// ---------- κάμερα ----------
+let orient = null, yaw0 = null;
+function applyCamera() {
+  if (vr) {
+    camera.position.set(0, 2.0, 12.5);
+    if (orient) camera.quaternion.copy(orient); else camera.lookAt(0, 1.6, 0);
+    return;
+  }
+  const sx = Math.sin(cam.ph) * Math.sin(cam.th), sz = Math.sin(cam.ph) * Math.cos(cam.th), sy = Math.cos(cam.ph);
+  const R = cam.r * (innerWidth / innerHeight < 1 ? 1.8 : 1), th = cam.th + (innerWidth / innerHeight < 1 ? 0.55 : 0);
+  const px = Math.sin(cam.ph) * Math.sin(th), pz = Math.sin(cam.ph) * Math.cos(th);
+  camera.position.set(cam.tx + R * px, cam.ty + R * sy, cam.tz + R * pz);
+  camera.lookAt(cam.tx, cam.ty, cam.tz);
+}
+let drag = null, pinch = null, moved = 0;
+canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, e); moved = 0; drag = {x:e.clientX, y:e.clientY}; });
+const pointers = new Map();
+canvas.addEventListener("pointermove", (e) => {
+  if (!pointers.has(e.pointerId)) return; const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, e);
+  if (vr) return;
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (pinch) cam.r = Math.max(6, Math.min(40, cam.r * pinch / d)); pinch = d; moved = 99; tour = false; syncTour(); return;
+  }
+  const dx = e.clientX - prev.clientX, dy = e.clientY - prev.clientY; moved += Math.abs(dx) + Math.abs(dy);
+  if (moved > 6) { cam.th -= dx * 0.006; cam.ph = Math.max(0.25, Math.min(1.5, cam.ph - dy * 0.005)); if (tour) { tour = false; syncTour(); } }
+});
+function endPtr(e) {
+  pointers.delete(e.pointerId); if (pointers.size < 2) pinch = null;
+  if (e.type === "pointerup" && moved < 8 && pointers.size === 0) { if (vr) { playing = !playing; syncPlay(); } else pick(e); }
+}
+canvas.addEventListener("pointerup", endPtr); canvas.addEventListener("pointercancel", endPtr);
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); cam.r = Math.max(6, Math.min(40, cam.r * (1 + Math.sign(e.deltaY) * 0.08))); }, {passive:false});
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pick(e) {
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  let best = null;
+  worlds.forEach((w) => { const h = ray.intersectObjects(w.machines.map((m) => m.g), true).filter((x) => x.object.userData.station !== undefined)[0]; if (h && (!best || h.distance < best.d)) best = {d:h.distance, w, i:h.object.userData.station}; });
+  if (!best) {  // τα μηχανήματα έχουν κενά: αν δεν βρέθηκε μέσα, διάλεξε το πλησιέστερο στην οθόνη
+    let bd = Math.max(70, Math.min(innerWidth, innerHeight) * 0.12);
+    worlds.forEach((w) => w.machines.forEach((m, i) => {
+      const v = new THREE.Vector3(XS[i], 1.4, w.z); v.project(camera);
+      const d = Math.hypot((v.x + 1) / 2 * innerWidth - e.clientX, (1 - v.y) / 2 * innerHeight - e.clientY);
+      if (d < bd) { bd = d; best = {d, w, i}; }
+    }));
+  }
+  if (best) openPanel(best.w, best.i); else closePanel();
+}
+
+// ---------- πάνελ ----------
+let sel = null;
+function openPanel(w, i) { sel = {w, i}; document.getElementById("panel").style.display = "block"; refreshPanel(); }
+function closePanel() { sel = null; document.getElementById("panel").style.display = "none"; }
+document.getElementById("px").onclick = closePanel;
+function refreshPanel() {
+  if (!sel) return; const {w, i} = sel, name = D.stations[i], tt = Math.max(1, Math.floor(t)), [, level] = lv(w, i, tt);
+  document.getElementById("ph").textContent = T_().names[name] + " · " + T_().engine + " " + D.units[name];
+  document.getElementById("ps").innerHTML = `<span style="color:${HEX(COL[level])}">● ${T_().st[level]}</span> · ${mode === "S" ? T_()[w.key] : ""}`;
+  const c = document.getElementById("pc"), g = c.getContext("2d"), W = c.width, H_ = c.height; g.clearRect(0, 0, W, H_);
+  const x0 = 150, x1 = D.H, X = (v) => 10 + (v - x0) / (x1 - x0) * (W - 20), Y = (v) => H_ - 14 - v / 135 * (H_ - 28);
+  g.strokeStyle = "#1F2A3A"; g.lineWidth = 1; [0, 50, 100].forEach((v) => { g.beginPath(); g.moveTo(10, Y(v)); g.lineTo(W-10, Y(v)); g.stroke(); });
+  g.setLineDash([6, 5]); g.strokeStyle = "#EF4444"; g.beginPath(); g.moveTo(10, Y(D.theta)); g.lineTo(W-10, Y(D.theta)); g.stroke();
+  g.strokeStyle = "#F59E0B"; g.beginPath(); g.moveTo(10, Y(D.warn)); g.lineTo(W-10, Y(D.warn)); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = "#3B82F6"; g.lineWidth = 3; g.beginPath(); let started = false;
+  for (let k = x0; k <= Math.min(tt, D.H); k++) { const s = w.data.state[name][k]; if (DOWN(s[1])) { started = false; continue; } const px = X(k), py = Y(s[0]); if (!started) { g.moveTo(px, py); started = true; } else g.lineTo(px, py); }
+  g.stroke();
+  g.fillStyle = "#8A97A8"; g.font = "20px Inter, sans-serif"; g.fillText(T_().est + " (" + T_().cyc + ")", 14, 22);
+  g.fillStyle = "#C9D3E0"; g.fillRect(X(Math.min(tt, D.H)), 8, 2, H_ - 16);
+  document.getElementById("psh").innerHTML = (name === "Συναρμολόγηση" && w.key !== "B")
+    ? `<div style="color:var(--muted);font-size:11px">${T_().shap}</div>` + D.shap.map((s) => `${s.sensor} = ${s.value}: <b style="color:${s.shap < 0 ? "#EF4444" : "#3B82F6"}">${s.shap > 0 ? "+" : ""}${s.shap}</b>`).join("<br>")
+    : `<div style="color:var(--muted)">${T_().tap}</div>`;
+}
+
+// ---------- HUD ----------
+function eventCost(key, tt) {
+  let c = 0; D.worlds[key].orders.forEach((o) => { if (tt >= o.t) c += o.kind === "fail" ? D.cost_f[o.station] : D.cost_m[o.station]; }); return c;
+}
+function narrate() {
+  const tt = Math.floor(t), n = T_(); let cls = "", html = "";
+  const A = () => tt < D.t_warn ? ["", n.n_ok] : tt < D.t_order ? ["warn", n.n_warn()] : tt < D.t_order + 2 ? ["maint", n.n_order()] : ["ok", n.n_prev()];
+  if (mode === "A") [cls, html] = A();
+  else if (mode === "B") [cls, html] = tt < D.t_fail ? [tt < D.t_warn ? "" : "warn", tt < D.t_warn ? n.n_ok : n.n_Bpre()] : ["alarm", n.n_Bfail()];
+  else if (mode === "C") [cls, html] = tt >= D.t_cut ? ["alarm", n.n_Cfail()] : A();
+  else [cls, html] = tt >= D.t_fail ? ["alarm", n.sbs()] : A();
+  return [cls, html];
+}
+function hud() {
+  const tt = Math.floor(t), n = T_();
+  document.getElementById("tt").textContent = n.time + " " + tt;
+  let cost, wip;
+  if (mode === "S") { cost = "A " + fmt(eventCost("A", tt)) + " · B " + fmt(eventCost("B", tt)) + " €"; wip = D.worlds.A.wip[Math.min(D.H, tt)].toFixed(0) + " | " + D.worlds.B.wip[Math.min(D.H, tt)].toFixed(0); }
+  else { cost = fmt(eventCost(mode, tt)) + " €"; wip = D.worlds[mode].wip[Math.min(D.H, tt)].toFixed(0); }
+  document.getElementById("kpis").innerHTML =
+    `<div class="kpi"><div class="l">${n.time}</div><div class="v">${tt}</div></div><div class="kpi"><div class="l">${n.wip}</div><div class="v">${wip}</div></div><div class="kpi"><div class="l">${n.cost}</div><div class="v">${cost}</div></div>`;
+  const [cls, html] = narrate(), el = document.getElementById("note"); el.className = "note " + cls; el.innerHTML = html;
+  if (sel) refreshPanel();
+}
+function buildUI() {
+  const n = T_(), s = document.getElementById("scen");
+  s.innerHTML = ["A", "B", "C", "S"].map((m) => `<button data-m="${m}" class="${m === mode ? "on" : ""}">${n[m]}</button>`).join("") +
+    `<button id="tourb" class="${tour ? "on" : ""}">${n.tour}</button><button id="vrb">${n.vr}</button><button id="resetb">${n.reset}</button>`;
+  s.querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => setMode(b.dataset.m));
+  document.getElementById("tourb").onclick = () => { tour = !tour; syncTour(); };
+  document.getElementById("vrb").onclick = enterVR; document.getElementById("resetb").onclick = () => { setMode(mode); };
+  document.getElementById("sub").textContent = n.sub; document.getElementById("chip").textContent = n.chip;
+  document.getElementById("lang").textContent = lang === "el" ? "EN" : "ΕΛ";
+  document.documentElement.lang = lang; worlds.forEach((w) => w.machines.forEach((m) => m.lastKey = "")); worlds.forEach((w) => w.titleKey = null);
+}
+function syncTour() { const b = document.getElementById("tourb"); if (b) b.classList.toggle("on", tour); }
+function syncPlay() { document.getElementById("play").textContent = playing ? "❚❚" : "▶"; }
+document.getElementById("lang").onclick = () => { lang = lang === "el" ? "en" : "el"; buildUI(); hud(); };
+document.getElementById("play").onclick = () => { playing = !playing; syncPlay(); };
+const tl = document.getElementById("tl");
+tl.oninput = () => { t = parseFloat(tl.value); hud(); };
+
+// ---------- VR ----------
+const eul = new THREE.Euler(), q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), zee = new THREE.Vector3(0, 0, 1), q0 = new THREE.Quaternion();
+function onOrient(e) {
+  if (e.alpha === null || e.alpha === undefined) return;
+  if (yaw0 === null) yaw0 = e.alpha;
+  const o = (screen.orientation && screen.orientation.angle || 0) * Math.PI / 180;
+  eul.set(THREE.MathUtils.degToRad(e.beta), THREE.MathUtils.degToRad(e.alpha - yaw0), -THREE.MathUtils.degToRad(e.gamma), "YXZ");
+  orient = (orient || new THREE.Quaternion()).setFromEuler(eul).multiply(q1).multiply(q0.setFromAxisAngle(zee, -o));
+}
+async function enterVR() {
+  try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== "granted") throw 0; } } catch (_) {}
+  window.addEventListener("deviceorientation", onOrient, true);
+  vr = true; yaw0 = null; orient = null; document.body.classList.add("vr"); playing = true; syncPlay();
+  try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape"); } catch (_) {}
+  if (mode === "S") setMode("A");
+}
+function exitVR() { vr = false; document.body.classList.remove("vr"); window.removeEventListener("deviceorientation", onOrient, true); try { document.exitFullscreen && document.fullscreenElement && document.exitFullscreen(); } catch (_) {} }
+document.getElementById("vrexit").onclick = exitVR;
+
+// ---------- κύκλος ζωής ----------
+function resize() { renderer.setSize(innerWidth, innerHeight, false); }
+addEventListener("resize", resize);
+const clock = new THREE.Clock(); let acc = 0;
+function render() {
+  const dt = Math.min(0.05, clock.getDelta()), time = clock.elapsedTime;
+  if (playing) { t += dt * 2.0 * speedMul; if (t >= D.H) { t = D.H; playing = false; syncPlay(); } tl.value = t; }
+  if (tour && !vr) { cam.th += dt * 0.16; cam.ph = 1.0 + Math.sin(time * 0.25) * 0.18; }
+  worlds.forEach((w) => { updateWorld(w, dt, time); drawTitle(w, T_()[w.key]); });
+  acc += dt; if (acc > 0.1) { acc = 0; hud(); }
+  applyCamera();
+  const W = innerWidth, H_ = innerHeight, dpr = renderer.getPixelRatio();
+  renderer.setScissorTest(false); renderer.clear();
+  if (!vr) { camera.aspect = W / H_; camera.fov = W / H_ < 1 ? 58 : 50; camera.updateProjectionMatrix(); renderer.setViewport(0, 0, W, H_); renderer.render(scene, camera); }
+  else {
+    const half = W / 2, base = camera.position.clone(), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    camera.aspect = half / H_; camera.updateProjectionMatrix(); renderer.setScissorTest(true);
+    [-1, 1].forEach((s, k) => {
+      camera.position.copy(base).addScaledVector(right, s * 0.18);
+      renderer.setViewport(k * half, 0, half, H_); renderer.setScissor(k * half, 0, half, H_); renderer.render(scene, camera);
+    });
+    camera.position.copy(base);
+  }
+  requestAnimationFrame(render);
+}
+
+fetch("data.json").then((r) => r.json()).then((d) => {
+  D = d; resize(); renderer.autoClear = true;
+  tl.min = 150; tl.max = D.H;
+  const qm = Q.get("mode"); mode = ["A", "B", "C", "S"].includes(qm) ? qm : "A";
+  if (Q.get("t")) t = parseFloat(Q.get("t")); else t = 185;
+  tl.value = t; if (Q.get("play") === "0") playing = false; syncPlay();
+  setMode(mode); buildUI(); hud();
+  if (Q.get("tour") === "1") { tour = true; syncTour(); }
+  if (Q.get("vr") === "1") { vr = true; document.body.classList.add("vr"); }
+  if (Q.get("th")) cam.th = parseFloat(Q.get("th"));
+  document.getElementById("load").style.display = "none"; window.__ready = true;
+  render();
+}).catch((e) => { document.getElementById("load").textContent = "Error: " + e; });
+</script>
+</body>
+</html>

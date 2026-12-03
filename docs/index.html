@@ -35,7 +35,7 @@ button.on{background:var(--primary);border-color:var(--primary)}
 #panel canvas{width:100%;height:120px;display:block;background:#0B1018;border:1px solid var(--line);border-radius:4px}
 #panel .sh{font-size:12px;margin-top:8px;line-height:1.5}#panel .sh b{font-family:'IBM Plex Mono',monospace;font-weight:600}
 #panel .x{position:absolute;right:6px;top:6px;padding:2px 8px;min-height:26px}
-body.vr .hud,body.vr #panel,body.vr #settings,body.vr #fps,body.vr #joy,body.vr #hand,body.vr #walkhint,body.vr #walkx{display:none!important}
+body.vr .hud,body.vr #panel,body.vr #settings,body.vr #fps,body.vr #snd,body.vr #joy,body.vr #hand,body.vr #walkhint,body.vr #walkx{display:none!important}
 #joy{position:fixed;left:22px;bottom:96px;width:128px;height:128px;border-radius:50%;background:#131B26aa;border:2px solid #2B4C86;z-index:7;display:none;touch-action:none}
 #knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:#3B82F6cc;border:2px solid #9CC1FF}
 #walkhint{position:fixed;left:50%;transform:translateX(-50%);bottom:178px;z-index:7;display:none;padding:8px 14px;font-size:12.5px;text-align:center;max-width:min(560px,92vw);pointer-events:none}
@@ -65,7 +65,7 @@ body.vr #vrexit{display:block}
 <div class="hud top">
   <div class="row" style="justify-content:space-between;align-items:flex-start">
     <div><div class="brand">Smart Factory Twin · 3D</div><div class="sub" id="sub"></div></div>
-    <div class="row"><span class="chip" id="chip"></span><button id="fs" title="Full screen">⛶</button><button id="gear" title="Settings">⚙</button><button id="lang">EN</button></div>
+    <div class="row"><span class="chip" id="chip"></span><button id="fs" title="Full screen">⛶</button><button id="snd" title="Sound">🔇</button><button id="gear" title="Settings">⚙</button><button id="lang">EN</button></div>
   </div>
   <div class="seg" id="scen"></div>
 </div>
@@ -87,6 +87,7 @@ body.vr #vrexit{display:block}
 
 <script src="three.min.js"></script>
 <script src="post.js"></script>
+<script src="GLTFLoader.js"></script>
 <script>
 "use strict";
 const Q = new URLSearchParams(location.search);
@@ -260,6 +261,13 @@ function cardboardTex() {
   return new THREE.CanvasTexture(c);
 }
 const boxMat = new THREE.MeshStandardMaterial({map:cardboardTex(), color:0xb9a98f, roughness:0.8, metalness:0.02});
+const cyl = (r1, r2, h, m, x = 0, y = 0, z = 0, seg = 20) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), m); o.position.set(x, y, z); return o; };
+const glassM = new THREE.MeshStandardMaterial({color:0x9ec8ff, transparent:true, opacity:0.12, roughness:0.05, metalness:0.2, depthWrite:false});
+const orangeM = new THREE.MeshStandardMaterial({color:0xf07b1d, metalness:0.35, roughness:0.4, emissive:0x3a1a00, emissiveIntensity:0.15, envMapIntensity:1.2});
+const darkM = new THREE.MeshStandardMaterial({color:0x151a22, metalness:0.7, roughness:0.35});
+const MODELS = {};
+async function loadModels() { try { const r = await fetch("models/manifest.json"); if (!r.ok || !THREE.GLTFLoader) return; const mf = await r.json(), L = new THREE.GLTFLoader();
+  await Promise.all(Object.entries(mf).map(([k, v]) => new Promise((res) => L.load("models/" + v.file, (gl) => { MODELS[k] = Object.assign({gltf:gl}, v); res(); }, undefined, () => res())))); } catch (e) {} }
 const box = (w,h,d,m,x=0,y=0,z=0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m); o.position.set(x,y,z); return o; };
 
 function label(w, h) {
@@ -278,33 +286,55 @@ function buildMachine(name, i) {
   g.add(box(0.85, 1.35, 0.55, body, 0.55, 0.98, -1.4));
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.32), new THREE.MeshBasicMaterial({color:new THREE.Color(0x22d3ee).multiplyScalar(1.6)})); scr.position.set(0.55, 1.3, -1.12); g.add(scr);
   g.add(box(0.06, 0.06, 1.2, metal, 0.55, 1.7, -0.8));
-  const parts = {};
+  const parts = {}, proc = new THREE.Group(); g.add(proc);
+  const P = (...o) => { o.forEach((x) => proc.add(x)); };
+  const post = (x, z, h) => box(0.2, h, 0.2, metal, x, h / 2 + 0.3, z);
   if (name === "Κοπή") {
-    g.add(box(0.2, 2.2, 0.2, metal, -1.0, 1.4, -0.9)); g.add(box(0.2, 2.2, 0.2, metal, -1.0, 1.4, 0.9)); g.add(box(0.25, 0.25, 2.0, metal, -1.0, 2.4, 0));
-    const disc = new THREE.Group(); const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.07, 28), metalL); cyl.rotation.x = Math.PI/2; disc.add(cyl);
-    for (let k = 0; k < 14; k++) { const a = k/14*Math.PI*2, t = box(0.18, 0.18, 0.06, metalL, Math.cos(a)*0.78, Math.sin(a)*0.78, 0); t.rotation.z = a; disc.add(t); }
-    disc.position.set(0, 1.35, 0); g.add(disc); parts.disc = disc;
-    g.add(box(0.1, 1.2, 0.1, metal, 0, 2.1, 0));
-    g.add(box(0.1, 0.1, 1.9, metal, 0, 2.7, 0).clone());
+    // περίβλημα CNC με τζάμια
+    P(post(-1.15, -1.0, 2.3), post(-1.15, 1.0, 2.3), post(1.15, -1.0, 2.3), post(1.15, 1.0, 2.3), box(2.5, 0.2, 2.2, metal, 0, 2.7, 0), box(2.4, 0.08, 0.1, orangeM, 0, 2.55, 1.02), box(2.4, 0.08, 0.1, orangeM, 0, 2.55, -1.02));
+    P(box(2.3, 1.7, 0.03, glassM, 0, 1.55, 1.0), box(2.3, 1.7, 0.03, glassM, 0, 1.55, -1.0));
+    const head = new THREE.Group(); P(head); parts.head = head;
+    head.add(box(0.25, 1.0, 0.3, darkM, 0, 2.15, -0.15)); const mot = cyl(0.3, 0.3, 0.75, orangeM, 0, 1.95, 0.1); mot.rotation.x = Math.PI / 2; head.add(mot); head.add(cyl(0.12, 0.12, 0.8, metalL, 0, 1.6, 0.52));
+    const disc = new THREE.Group(); const dc = cyl(0.78, 0.78, 0.05, metalL, 0, 0, 0, 40); dc.rotation.x = Math.PI / 2; disc.add(dc);
+    for (let k = 0; k < 24; k++) { const an = k / 24 * Math.PI * 2, t = box(0.14, 0.1, 0.06, metalL, Math.cos(an) * 0.8, Math.sin(an) * 0.8, 0); t.rotation.z = an; disc.add(t); }
+    disc.add(cyl(0.16, 0.16, 0.09, darkM, 0, 0, 0).rotateX(Math.PI / 2)); disc.position.set(0, 1.25, 0.58); head.add(disc); parts.disc = disc;
+    const gdg = new THREE.CylinderGeometry(0.88, 0.88, 0.16, 32, 1, true, 0, Math.PI); gdg.rotateX(Math.PI / 2); gdg.rotateZ(Math.PI / 2); const gd = new THREE.Mesh(gdg, orangeM); gd.material.side = THREE.DoubleSide; gd.position.set(0, 1.25, 0.58); head.add(gd);
+    const vise = new THREE.Group(); vise.add(box(0.4, 0.25, 0.25, darkM, 0, 0.62, 0.62), box(0.4, 0.25, 0.25, darkM, 0, 0.62, -0.62)); P(vise); parts.vise = vise;
+    const cool = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 12, 1, true), new THREE.MeshBasicMaterial({color:0x7fd3ff, transparent:true, opacity:0.25, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide})); cool.position.set(0.5, 1.0, 0.45); cool.rotation.z = -0.7; P(cool); parts.coolant = cool;
+    P(cyl(0.05, 0.05, 0.9, metalL, 0.9, 1.7, 0.5));
   } else if (name === "Συναρμολόγηση") {
-    g.add(box(0.7, 0.9, 0.7, metal, -0.8, 0.8, -0.7));
-    const a1 = new THREE.Group(); a1.position.set(-0.8, 1.3, -0.7); a1.add(box(0.28, 1.5, 0.28, accent, 0, 0.75, 0));
-    const a2 = new THREE.Group(); a2.position.set(0, 1.5, 0); a2.add(box(1.5, 0.24, 0.24, metalL, 0.7, 0, 0));
-    const hand = box(0.25, 0.5, 0.25, metal, 1.5, -0.25, 0); a2.add(hand); a1.add(a2); g.add(a1);
-    parts.a1 = a1; parts.a2 = a2;
-    g.add(box(0.15, 1.4, 0.15, metal, 1.0, 1.0, 0.9)); g.add(box(0.15, 1.4, 0.15, metal, 1.0, 1.0, -0.9)); g.add(box(0.15, 0.15, 2.0, metal, 1.0, 1.7, 0));
+    P(post(1.1, -0.95, 2.1), post(1.1, 0.95, 2.1), box(0.2, 0.2, 2.1, metal, 1.1, 2.3, 0), box(0.1, 0.12, 2.1, orangeM, 1.1, 0.5, 0));
+    P(cyl(0.5, 0.58, 0.6, darkM, -0.7, 0.6, -0.8));
+    const a0 = new THREE.Group(); a0.position.set(-0.7, 0.9, -0.8); P(a0); parts.a0 = a0;
+    a0.add(cyl(0.34, 0.34, 0.3, orangeM, 0, 0.15, 0));
+    const a1 = new THREE.Group(); a1.position.set(0, 0.42, 0); a0.add(a1); parts.a1 = a1;
+    const sj = cyl(0.24, 0.24, 0.6, darkM); sj.rotation.x = Math.PI / 2; a1.add(sj); a1.add(box(0.3, 1.1, 0.34, orangeM, 0, 0.55, 0));
+    const a2 = new THREE.Group(); a2.position.set(0, 1.1, 0); a1.add(a2); parts.a2 = a2;
+    const ej = cyl(0.2, 0.2, 0.5, darkM); ej.rotation.x = Math.PI / 2; a2.add(ej); a2.add(box(0.22, 0.95, 0.26, orangeM, 0, 0.5, 0));
+    const a3 = new THREE.Group(); a3.position.set(0, 0.98, 0); a2.add(a3); parts.a3 = a3;
+    const wj = cyl(0.13, 0.13, 0.36, darkM); wj.rotation.x = Math.PI / 2; a3.add(wj); a3.add(box(0.32, 0.1, 0.32, darkM, 0, 0.17, 0));
+    const f1 = box(0.05, 0.26, 0.09, metalL, 0, 0.35, 0.1), f2 = box(0.05, 0.26, 0.09, metalL, 0, 0.35, -0.1); a3.add(f1, f2); parts.f1 = f1; parts.f2 = f2;
+    P(box(0.9, 0.1, 0.8, metal, 0.4, 0.38, -0.85), box(0.34, 0.3, 0.34, boxMat, 0.25, 0.58, -0.85), box(0.34, 0.3, 0.34, boxMat, 0.62, 0.58, -0.85), box(0.34, 0.3, 0.34, boxMat, 0.44, 0.88, -0.85));
   } else if (name === "Έλεγχος") {
-    g.add(box(0.2, 2.0, 0.2, metal, -0.9, 1.3, -0.95)); g.add(box(0.2, 2.0, 0.2, metal, -0.9, 1.3, 0.95)); g.add(box(0.2, 0.25, 2.1, metal, -0.9, 2.3, 0));
-    g.add(box(0.2, 2.0, 0.2, metal, 0.9, 1.3, -0.95)); g.add(box(0.2, 2.0, 0.2, metal, 0.9, 1.3, 0.95)); g.add(box(0.2, 0.25, 2.1, metal, 0.9, 2.3, 0));
-    g.add(box(2.0, 0.2, 0.2, metal, 0, 2.3, 0)); const cam = box(0.5, 0.35, 0.5, accent, 0, 2.05, 0); g.add(cam);
+    P(post(-0.9, -0.95, 2.0), post(-0.9, 0.95, 2.0), post(0.9, -0.95, 2.0), post(0.9, 0.95, 2.0), box(0.2, 0.25, 2.1, metal, -0.9, 2.3, 0), box(0.2, 0.25, 2.1, metal, 0.9, 2.3, 0), box(2.0, 0.2, 0.2, metal, 0, 2.3, 0));
+    const ch = new THREE.Group(); ch.position.set(0, 2.0, 0); P(ch); ch.add(box(0.5, 0.3, 0.5, darkM, 0, 0.1, 0), cyl(0.13, 0.17, 0.2, metalL, 0, -0.15, 0));
+    const ringM = new THREE.MeshStandardMaterial({color:0xcff6ff, emissive:0x7fe7ff, emissiveIntensity:1.4}); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.035, 8, 24), ringM); ring.rotation.x = Math.PI / 2; ring.position.y = -0.27; ch.add(ring); parts.ringM = ringM;
     const beam = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 1.7), new THREE.MeshBasicMaterial({color:0x22D3EE, transparent:true, opacity:0.55, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, depthWrite:false}));
-    beam.position.set(0, 1.2, 0); beam.rotation.y = Math.PI/2; const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), new THREE.MeshBasicMaterial({color:0x22D3EE, transparent:true, opacity:0.1, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, depthWrite:false}));
-    sheet.rotation.y = Math.PI/2; sheet.position.set(0, 1.25, 0); const scan = new THREE.Group(); scan.add(sheet); scan.add(beam); g.add(scan); parts.scan = scan;
+    beam.position.set(0, 1.2, 0); beam.rotation.y = Math.PI / 2; const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), new THREE.MeshBasicMaterial({color:0x22D3EE, transparent:true, opacity:0.1, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, depthWrite:false}));
+    sheet.rotation.y = Math.PI / 2; sheet.position.set(0, 1.25, 0); const scan = new THREE.Group(); scan.add(sheet); scan.add(beam); P(scan); parts.scan = scan;
+    const pm = new THREE.Group(); pm.position.set(0.45, 0.85, 1.2); P(pm); const pc = cyl(0.11, 0.11, 0.55, darkM); pc.rotation.x = Math.PI / 2; pm.add(pc); pm.add(box(0.3, 0.3, 0.12, metal, 0, 0, 0.3));
+    const rod = new THREE.Group(); const rc = cyl(0.045, 0.045, 0.5, metalL); rc.rotation.x = Math.PI / 2; rod.add(rc, box(0.3, 0.26, 0.04, orangeM, 0, 0, -0.27)); rod.position.z = -0.1; pm.add(rod); parts.pusher = rod;
   } else {
-    g.add(box(0.2, 2.4, 0.2, metal, -1.0, 1.5, -0.95)); g.add(box(0.2, 2.4, 0.2, metal, -1.0, 1.5, 0.95)); g.add(box(0.2, 2.4, 0.2, metal, 1.0, 1.5, -0.95)); g.add(box(0.2, 2.4, 0.2, metal, 1.0, 1.5, 0.95));
-    g.add(box(2.2, 0.2, 2.1, metal, 0, 2.7, 0));
-    const press = new THREE.Group(); press.add(box(1.5, 0.15, 1.5, accent, 0, 0, 0)); press.add(box(0.15, 1.1, 0.15, metalL, 0, 0.6, 0)); press.position.set(0, 1.9, 0); g.add(press); parts.press = press;
+    P(post(-1.0, -0.95, 2.4), post(-1.0, 0.95, 2.4), post(1.0, -0.95, 2.4), post(1.0, 0.95, 2.4), box(2.2, 0.2, 2.1, metal, 0, 2.7, 0));
+    [-0.55, 0.55].forEach((xx) => P(cyl(0.16, 0.16, 0.7, orangeM, xx, 3.05, 0), cyl(0.2, 0.2, 0.08, darkM, xx, 3.42, 0)));
+    const press = new THREE.Group(); press.position.set(0, 1.9, 0); P(press); parts.press = press;
+    const heatM = new THREE.MeshStandardMaterial({color:0x3a1a08, emissive:0xff6a1a, emissiveIntensity:0.2}); press.add(box(1.5, 0.15, 1.5, darkM, 0, 0, 0), box(1.3, 0.05, 0.25, heatM, 0, -0.1, 0), box(1.3, 0.05, 0.25, heatM, 0, -0.1, 0.5), box(1.3, 0.05, 0.25, heatM, 0, -0.1, -0.5)); parts.heatM = heatM;
+    [-0.55, 0.55].forEach((xx) => press.add(cyl(0.06, 0.06, 0.95, metalL, xx, 0.55, 0)));
+    const roll = cyl(0.25, 0.25, 0.16, orangeM); roll.rotation.z = Math.PI / 2; roll.position.set(1.12, 2.0, 0.95); P(roll); parts.roll = roll;
   }
+  { const M = MODELS[name]; if (M) { proc.visible = false;
+    const inst = M.gltf.scene.clone(true); inst.scale.setScalar(M.scale || 1); inst.position.set(...(M.pos || [0, 0, 0])); inst.rotation.y = M.rot || 0; g.add(inst);
+    if (M.gltf.animations && M.gltf.animations.length) { parts.mixer = new THREE.AnimationMixer(inst); M.gltf.animations.forEach((c) => parts.mixer.clipAction(c).play()); } } }
   // sygnalizatoras
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshStandardMaterial({color:0x22C55E, emissive:0x22C55E, emissiveIntensity:1.2}));
   beacon.position.set(1.05, 2.95, 0.8); g.add(beacon);
@@ -327,7 +357,7 @@ function buildMachine(name, i) {
   const smoke = new THREE.Points(sg, new THREE.PointsMaterial({map:GLOW, color:0x6b7280, size:1.7, transparent:true, opacity:0.32, depthWrite:false}));
   smoke.frustumCulled = false; smoke.visible = false; g.add(smoke);
   g.traverse((o) => { if (o.isMesh) { o.userData.station = i; if (!o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } } });
-  return {name, i, g, parts, beacon, glow, light, lab, pts, vel, strip:stripMat, sweep, smoke, svel, anim:0, lastKey:""};
+  return {name, i, g, parts, mixer:parts.mixer, beacon, glow, light, lab, pts, vel, strip:stripMat, sweep, smoke, svel, anim:0, lastKey:""};
 }
 
 // ---------- άνθρωποι ----------
@@ -378,6 +408,45 @@ function updateWorkers(w, dt, time, tt) {
     k.g.position.set(k.x, 0, k.z); k.rot.rotation.y = k.yaw;
   });
 }
+// ---------- AGV (αυτόνομο όχημα μεταφοράς) ----------
+function makeAGV(grp) {
+  const g = new THREE.Group(), rot = new THREE.Group(); g.add(rot);
+  rot.add(box(0.9, 0.3, 1.5, darkM, 0, 0.32, 0), box(0.94, 0.08, 1.54, orangeM, 0, 0.5, 0), box(0.7, 0.1, 1.1, metal, 0, 0.6, 0));
+  [[-0.5, 0.65], [0.5, 0.65], [-0.5, -0.65], [0.5, -0.65]].forEach(([x, z]) => { const w = cyl(0.17, 0.17, 0.12, bootM, x, 0.17, z); w.rotation.z = Math.PI / 2; rot.add(w); });
+  rot.add(box(0.8, 0.12, 0.9, new THREE.MeshStandardMaterial({color:0x8a6a3c, roughness:0.9}), 0, 0.72, -0.05), box(0.36, 0.34, 0.36, boxMat, -0.2, 0.95, -0.05), box(0.36, 0.34, 0.36, boxMat, 0.2, 0.95, -0.05), box(0.36, 0.34, 0.36, boxMat, 0, 1.29, -0.05));
+  const bm = new THREE.MeshStandardMaterial({color:0x2a7fff, emissive:0x2a7fff, emissiveIntensity:1.4}); const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), bm); strobe.position.set(0, 0.7, 0.7); rot.add(strobe);
+  const gl = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:0x2a7fff, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false})); gl.scale.set(0.6, 0.6, 1); gl.position.copy(strobe.position); rot.add(gl);
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; } }); grp.add(g);
+  return {g, rot, x:-9, dir:1, wait:0, bm, gl};
+}
+function updateAGV(a, dt, time) {
+  const go = playing ? speedMul : 0;
+  if (a.wait > 0) a.wait -= dt * (go || 0); else { a.x += a.dir * 1.3 * dt * go; if (Math.abs(a.x) > 9.5) { a.x = Math.sign(a.x) * 9.5; a.dir *= -1; a.wait = 2.5; } }
+  const mvg = a.wait <= 0 && go > 0; a.rot.rotation.y += angd(a.rot.rotation.y, a.dir > 0 ? Math.PI / 2 : -Math.PI / 2) * Math.min(1, dt * 4);
+  a.g.position.set(a.x, 0, -5.0); const on = Math.sin(time * 9) > 0 ? 1 : 0.15; a.bm.emissiveIntensity = 1.4 * on; a.gl.material.opacity = on;
+}
+// ---------- οθόνη SCADA μέσα στη σκηνή ----------
+function makeScada(grp) {
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 512; const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
+  const g = new THREE.Group(); g.position.set(0, 0, -6.6); grp.add(g);
+  g.add(box(6.3, 3.3, 0.14, darkM, 0, 3.0, 0)); const scr = new THREE.Mesh(new THREE.PlaneGeometry(6.0, 3.0), new THREE.MeshBasicMaterial({map:tex, toneMapped:false})); scr.position.set(0, 3.0, 0.08); g.add(scr);
+  g.add(box(0.2, 1.4, 0.2, metal, -2.4, 0.7, 0), box(0.2, 1.4, 0.2, metal, 2.4, 0.7, 0));
+  return {c, tex, acc:9};
+}
+const SC_COL = ["#60A5FA", "#F59E0B", "#34D399", "#F472B6"];
+function drawScada(w) {
+  const sc = w.scada, g = sc.c.getContext("2d"), W = 1024, H = 512, n = T_();
+  g.fillStyle = "#0B1018"; g.fillRect(0, 0, W, H); g.fillStyle = "#131B26"; g.fillRect(14, 14, W - 28, 62); g.fillStyle = "#E6EAF0"; g.font = "700 30px Inter, sans-serif"; g.fillText("SCADA · " + n[w.key], 30, 56);
+  g.font = "600 24px 'IBM Plex Mono', monospace"; g.fillStyle = "#9CC1FF"; g.textAlign = "right"; g.fillText(n.time + " " + Math.floor(t), W - 30, 56); g.textAlign = "left";
+  const x0 = 70, y0 = 100, pw = W - 110, ph = 300; g.strokeStyle = "#233047"; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { const y = y0 + ph * k / 4; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + pw, y); g.stroke(); g.fillStyle = "#6B7B93"; g.font = "16px Inter, sans-serif"; g.fillText(String(125 - k * 31), 20, y + 5); }
+  D.stations.forEach((st, i) => { g.strokeStyle = SC_COL[i]; g.lineWidth = 3; g.beginPath();
+    const arr = w.data.state[st]; for (let k = 0; k <= Math.floor(t); k += 2) { const e = Math.max(0, Math.min(125, arr[Math.min(k, D.H)][0])), x = x0 + pw * k / D.H, y = y0 + ph * (1 - e / 125); if (k === 0) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke(); });
+  const cx = x0 + pw * t / D.H; g.strokeStyle = "#E6EAF0"; g.lineWidth = 1; g.beginPath(); g.moveTo(cx, y0); g.lineTo(cx, y0 + ph); g.stroke();
+  D.stations.forEach((st, i) => { const L = lv(w, i, Math.max(1, t)), x = 30 + i * 242; g.fillStyle = "#131B26"; g.fillRect(x, 420, 228, 74); g.fillStyle = "#" + COL[L[1]].toString(16).padStart(6, "0"); g.fillRect(x, 420, 8, 74);
+    g.fillStyle = SC_COL[i]; g.font = "700 20px Inter, sans-serif"; g.fillText(n.names[st], x + 20, 448); g.fillStyle = "#E6EAF0"; g.font = "700 26px 'IBM Plex Mono', monospace"; g.fillText("RUL " + Math.round(Math.max(0, L[0])), x + 20, 482); });
+  sc.tex.needsUpdate = true;
+}
 function buildWorld(key, z) {
   const grp = new THREE.Group(); grp.position.z = z; scene.add(grp);
   const belt = new THREE.Mesh(new THREE.BoxGeometry(22, 0.16, 1.3), new THREE.MeshStandardMaterial({map:stripeTex(), roughness:0.6, metalness:0.3}));
@@ -399,8 +468,8 @@ function buildWorld(key, z) {
   inst.frustumCulled = false; inst.castShadow = true; grp.add(inst);
   const title = label(6.6, 0.95); title.position.set(0, 5.9, 0); grp.add(title);
   const flow = []; for (let k = 0; k < 14; k++) flow.push({x:-10 + k*1.4});
-  const workers = makeWorkers(grp);
-  return {key, z, grp, rig, cones, workers, belt, machines, inst, flow, title, data: D.worlds[key]};
+  const workers = makeWorkers(grp), agv = makeAGV(grp), scada = makeScada(grp);
+  return {key, z, grp, rig, cones, workers, agv, scada, belt, machines, inst, flow, title, data: D.worlds[key]};
 }
 
 let worlds = [], mode = "A", t = 185, playing = true, speedMul = 1, tour = false, vr = false;
@@ -480,7 +549,17 @@ function updateWorld(w, dt, time) {
       for (let k = 0; k < m.svel.length; k++) { m.svel[k] += dt * 0.35; if (m.svel[k] > 1) m.svel[k] -= 1; const u = m.svel[k]; ar[k*3] = Math.sin(k*12.3 + time*0.4) * 0.5 * u + (k%5-2)*0.12; ar[k*3+1] = 1.8 + u * 3.6; ar[k*3+2] = Math.cos(k*7.1 + time*0.3) * 0.5 * u; }
       sa.needsUpdate = true; m.smoke.material.opacity = 0.32; }
     if (m.parts.disc) m.parts.disc.rotation.z -= dt * 9 * sp * speedMul;
-    if (m.parts.a1) { m.parts.a1.rotation.z = Math.sin(m.phase * 1.6) * 0.45 * (m.anim > 0.05 ? 1 : 0) + 0.15; m.parts.a2.rotation.z = -0.6 + Math.sin(m.phase * 1.6 + 1) * 0.5; m.parts.a1.rotation.y = Math.sin(m.phase * 0.8) * 0.5; }
+    { const pp = m.parts, ph = m.phase, run1 = m.anim > 0.05 ? 1 : 0, jit = ({warn:0.004, alarm:0.014}[level] || 0) * Math.sin(time * 70);
+      m.g.rotation.z = jit * 0.6; m.g.rotation.x = jit * 0.3;
+      if (pp.a0) { pp.a0.rotation.y = (0.55 + 0.75 * Math.sin(ph * 0.55)) * run1 + 0.2; pp.a1.rotation.z = 0.45 + 0.35 * Math.sin(ph * 1.1) * run1; pp.a2.rotation.z = -1.05 + 0.5 * Math.sin(ph * 1.1 + 1.2) * run1; pp.a3.rotation.z = 0.5 + 0.35 * Math.sin(ph * 2.2) * run1; const gp = 0.06 + 0.07 * (0.5 + 0.5 * Math.sin(ph * 2.2)) * run1; pp.f1.position.z = gp; pp.f2.position.z = -gp; }
+      if (pp.head) { pp.head.position.y = -(0.5 + 0.5 * Math.sin(ph * 2)) * 0.3 * run1; }
+      if (pp.vise) pp.vise.position.z = Math.sin(ph * 2) * 0.03 * run1;
+      if (pp.coolant) pp.coolant.material.opacity = 0.28 * m.anim * (0.7 + 0.3 * Math.sin(time * 30));
+      if (pp.ringM) pp.ringM.emissiveIntensity = 0.5 + 1.3 * Math.max(0, Math.sin(ph * 3.3)) * run1;
+      if (pp.pusher) pp.pusher.position.z = -0.1 - 0.5 * Math.pow(Math.max(0, Math.sin(ph * 1.7)), 8) * run1;
+      if (pp.heatM) pp.heatM.emissiveIntensity = 0.2 + 2.0 * Math.max(0, (1.7 - pp.press.position.y) / 0.5) * run1;
+      if (pp.roll) pp.roll.rotation.x += dt * 6 * m.anim * speedMul;
+      if (pp.mixer) pp.mixer.update(dt * m.anim * speedMul); }
     if (m.parts.scan) m.parts.scan.position.x = Math.sin(m.phase * 2.2) * 0.65;
     if (m.parts.press) m.parts.press.position.y = 1.55 + Math.sin(m.phase * 2.4) * 0.45;
     if (level === "fail" || level === "alarm") m.g.position.y = Math.sin(time * 38) * 0.008 * (level === "fail" ? 0.0 : 1); else m.g.position.y = 0;
@@ -517,7 +596,8 @@ function updateWorld(w, dt, time) {
   });
   w.inst.instanceMatrix.needsUpdate = true;
   w.belt.material.map.offset.x -= dt * 0.04 * (playing ? 1 : 0) * speedMul * (anyDown.some(Boolean) ? 0.5 : 1);
-  updateWorkers(w, dt, time, tt);
+  updateWorkers(w, dt, time, tt); updateAGV(w.agv, dt, time);
+  w.scada.acc += dt; if (w.scada.acc > 0.4) { w.scada.acc = 0; drawScada(w); }
 }
 
 // ---------- κάμερα ----------
@@ -911,6 +991,34 @@ function handleLandmarks(lm) {
 }
 window.__hand = handleLandmarks; window.__walk = walk; window.__hs = hand;
 
+
+// ---------- ήχος (WebAudio, χωρίς αρχεία) ----------
+const AU = {ctx:null, on:false};
+function audioInit() {
+  const c = AU.ctx = new (window.AudioContext || window.webkitAudioContext)(), mk = (t, f) => { const o = c.createOscillator(); o.type = t; o.frequency.value = f; o.start(); return o; }, gn = (v) => { const x = c.createGain(); x.gain.value = v; return x; };
+  AU.master = gn(0); AU.master.connect(c.destination);
+  const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 260; AU.hum = gn(0); AU.o1 = mk("sawtooth", 50); AU.o2 = mk("triangle", 100); AU.o1.connect(lp); AU.o2.connect(lp); lp.connect(AU.hum); AU.hum.connect(AU.master);
+  const nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = nb.getChannelData(0); for (let k = 0; k < d.length; k++) d[k] = Math.random() * 2 - 1;
+  const ns = c.createBufferSource(); ns.buffer = nb; ns.loop = true; ns.start(); const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1100; bp.Q.value = 0.8; AU.noise = gn(0); ns.connect(bp); bp.connect(AU.noise); AU.noise.connect(AU.master);
+  AU.whine = gn(0); AU.o3 = mk("sine", 420); AU.o3.connect(AU.whine); AU.whine.connect(AU.master);
+  AU.alarm = gn(0); AU.o4 = mk("square", 880); AU.o4.connect(AU.alarm); AU.alarm.connect(AU.master);
+}
+function toggleSound() {
+  if (!AU.ctx) audioInit(); AU.on = !AU.on; if (AU.ctx.state === "suspended") AU.ctx.resume(); document.getElementById("snd").textContent = AU.on ? "🔊" : "🔇"; document.getElementById("snd").classList.toggle("on", AU.on);
+}
+document.getElementById("snd").onclick = toggleSound;
+function audioUpdate(time) {
+  if (!AU.ctx) return; const w = worlds[0], now = AU.ctx.currentTime, tt = Math.max(1, t);
+  if (!AU.on || !w || !playing) { AU.master.gain.setTargetAtTime(0, now, 0.15); return; }
+  let run = 0, worst = 0, near = 99; w.machines.forEach((m, i) => { const L = lv(w, i, tt)[1], r = RANK[L] || 0; if (!DOWN(L)) run++; worst = Math.max(worst, r); const dx = camera.position.x - (XS[i]), dz = camera.position.z - w.z; near = Math.min(near, Math.hypot(dx, dz, camera.position.y - 1.3)); });
+  const dist = Math.max(0.35, Math.min(1, 6 / (near + 2)));
+  AU.master.gain.setTargetAtTime(0.9 * dist, now, 0.2);
+  AU.hum.gain.setTargetAtTime(0.09 * run / 4, now, 0.3); AU.o1.frequency.setTargetAtTime(50 + worst * 3 + run * 2, now, 0.3);
+  const rough = worst === 1 ? 0.03 : worst === 3 ? 0.08 : 0; AU.noise.gain.setTargetAtTime(rough * (0.6 + 0.4 * Math.sin(time * 14)), now, 0.1);
+  AU.whine.gain.setTargetAtTime(worst >= 1 && worst <= 3 ? 0.012 * worst : 0, now, 0.2); AU.o3.frequency.setTargetAtTime(380 + 90 * worst + Math.sin(time * 6) * 20, now, 0.1);
+  AU.alarm.gain.setTargetAtTime(worst >= 3 && Math.sin(time * 8) > 0 ? 0.035 : 0, now, 0.01);
+}
+
 // ---------- κύκλος ζωής ----------
 function resize() { renderer.setSize(innerWidth, innerHeight, false); if (composer) composer.setSize(innerWidth, innerHeight); showRot(); }
 addEventListener("resize", resize);
@@ -923,7 +1031,7 @@ function render() {
   { const a = dustG.attributes.position, ar = a.array; for (let k = 0; k < DUST_N; k++) { ar[k*3+1] += dt * (0.05 + (k % 7) * 0.012); ar[k*3] += Math.sin(time * 0.2 + k) * dt * 0.05; if (ar[k*3+1] > 7) ar[k*3+1] = 0; } a.needsUpdate = true; }
   acc += dt; if (acc > 0.1) { acc = 0; hud(); }
   if (walk.on && !vr) stepWalk(dt); else if (hand.on && !vr) { cam.th -= hand.rx * dt * 1.8; cam.ph = Math.max(0.25, Math.min(1.5, cam.ph - hand.ry * dt * 1.2)); cam.r = Math.max(6, Math.min(40, cam.r * (1 - hand.zoom * dt * 1.2))); if (hand.rx || hand.ry) { tour = false; syncTour(); } }
-  applyCamera();
+  applyCamera(); audioUpdate(time);
   fpsN++; fpsT += dt;
   if (fpsT >= 2) { const f = fpsN / fpsT; fpsN = 0; fpsT = 0; const fe = document.getElementById("fps"); if (S.fps) fe.textContent = f.toFixed(0) + " FPS";
     if (S.preset === "auto" && !vr && f < 24 && downgrades < 2 && autoLevel !== "low") { autoLevel = autoLevel === "ultra" ? "high" : autoLevel === "high" ? "medium" : "low"; downgrades++; applySettings(); } }
@@ -935,7 +1043,7 @@ function render() {
   requestAnimationFrame(render);
 }
 
-fetch("data.json").then((r) => r.json()).then((d) => {
+loadModels().then(() => fetch("data.json")).then((r) => r.json()).then((d) => {
   D = d; G = effective(); initComposer(); resize(); renderer.autoClear = true;
   tl.min = 150; tl.max = D.H;
   const qm = Q.get("mode"); mode = ["A", "B", "C", "S"].includes(qm) ? qm : "A";

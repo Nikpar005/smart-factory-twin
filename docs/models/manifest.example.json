@@ -1,0 +1,6 @@
+{
+  "Κοπή":          { "file": "cnc.glb",       "scale": 1.0, "pos": [0, 0.3, 0], "rot": 0 },
+  "Συναρμολόγηση": { "file": "robot_arm.glb", "scale": 1.0, "pos": [0, 0.3, 0], "rot": 0 },
+  "Έλεγχος":       { "file": "scanner.glb",   "scale": 1.0, "pos": [0, 0.3, 0], "rot": 0 },
+  "Συσκευασία":    { "file": "packer.glb",    "scale": 1.0, "pos": [0, 0.3, 0], "rot": 0 }
+}

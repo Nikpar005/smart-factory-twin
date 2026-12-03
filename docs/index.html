@@ -35,7 +35,12 @@ button.on{background:var(--primary);border-color:var(--primary)}
 #panel canvas{width:100%;height:120px;display:block;background:#0B1018;border:1px solid var(--line);border-radius:4px}
 #panel .sh{font-size:12px;margin-top:8px;line-height:1.5}#panel .sh b{font-family:'IBM Plex Mono',monospace;font-weight:600}
 #panel .x{position:absolute;right:6px;top:6px;padding:2px 8px;min-height:26px}
-body.vr .hud,body.vr #panel,body.vr #settings,body.vr #fps,body.vr #snd,body.vr #joy,body.vr #hand,body.vr #walkhint,body.vr #walkx{display:none!important}
+body.vr #live,body.vr .hud,body.vr #panel,body.vr #settings,body.vr #fps,body.vr #snd,body.vr #joy,body.vr #hand,body.vr #walkhint,body.vr #walkx{display:none!important}
+#live{position:fixed;left:10px;top:128px;width:min(290px,calc(100vw - 20px));z-index:7;padding:10px 12px;display:none;font-size:12.5px;max-height:calc(100vh - 330px);overflow:auto}
+#live h3{margin:0 0 6px;font-size:13px;display:flex;align-items:center;gap:7px}#live h3{cursor:pointer}#live.min>:not(h3){display:none}#live h3::after{content:'▾';margin-left:auto;color:var(--muted)}#live.min h3::after{content:'▸'}
+#live .dot{width:9px;height:9px;border-radius:50%;background:#6B7B93}#live .dot.on{background:#22C55E;box-shadow:0 0 8px #22C55E}
+#live .row2{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}#live button{padding:5px 8px;min-height:28px;font-size:11.5px}#live .lab{color:var(--muted);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;margin-top:8px}
+#live .rec{background:#2a1d08;border:1px solid #F59E0B;border-radius:6px;padding:6px 8px;margin-top:6px}#live .tot{font:600 12px 'IBM Plex Mono',monospace;margin-top:6px;line-height:1.6}
 #joy{position:fixed;left:22px;bottom:96px;width:128px;height:128px;border-radius:50%;background:#131B26aa;border:2px solid #2B4C86;z-index:7;display:none;touch-action:none}
 #knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:#3B82F6cc;border:2px solid #9CC1FF}
 #walkhint{position:fixed;left:50%;transform:translateX(-50%);bottom:178px;z-index:7;display:none;padding:8px 14px;font-size:12.5px;text-align:center;max-width:min(560px,92vw);pointer-events:none}
@@ -72,6 +77,7 @@ body.vr #vrexit{display:block}
 <div id="panel" class="card"><button class="x" id="px">✕</button><h3 id="ph"></h3><div class="s" id="ps"></div><canvas id="pc" width="600" height="240"></canvas><div class="sh" id="psh"></div></div>
 <button id="vrexit">✕</button>
 <div id="settings" class="card"></div>
+<div id="live" class="card"></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="walkhint" class="card"></div>
 <button id="walkx">✕</button>
@@ -95,7 +101,7 @@ const SHOW_VR = true; // το VR είναι κρυμμένο προς το πα�
 let lang = Q.get("lang") === "en" ? "en" : (Q.get("lang") === "el" ? "el" : ((navigator.language || "").startsWith("el") ? "el" : "en"));
 const TXT = {
   el: {sub:"Οπτικοποίηση του twin · προϋπολογισμένα δεδομένα, προσομοίωση", chip:"ΠΡΟΣΟΜΟΙΩΣΗ · καμία σύνδεση με φυσικές μηχανές",
-    A:"Με συντήρηση", B:"Χωρίς συντήρηση", C:"Συντήρηση + τυχαία βλάβη", S:"Δίπλα-δίπλα", tour:"Περιήγηση", vr:"VR", reset:"Κάμερα",
+    A:"Με συντήρηση", B:"Χωρίς συντήρηση", C:"Συντήρηση + τυχαία βλάβη", S:"Δίπλα-δίπλα", L:"Ζωντανός twin", tour:"Περιήγηση", vr:"VR", reset:"Κάμερα",
     time:"Ώρα", wip:"Προϊόντα στη γραμμή", cost:"Κόστος συμβάντων", rul:"RUL", cyc:"κύκλοι", est:"Εκτιμώμενη RUL", theta:"κατώφλι θ",
     st:{ok:"ΚΑΝΟΝΙΚΑ",warn:"ΠΡΟΕΙΔΟΠΟΙΗΣΗ",alarm:"ΣΥΝΑΓΕΡΜΟΣ",maint:"ΣΕ ΣΥΝΤΗΡΗΣΗ",fail:"ΒΛΑΒΗ"},
     names:{"Κοπή":"Κοπή","Συναρμολόγηση":"Συναρμολόγηση","Έλεγχος":"Έλεγχος","Συσκευασία":"Συσκευασία"},
@@ -110,7 +116,7 @@ const TXT = {
     sbs:(t)=>`<b>Αριστερά με συντήρηση, δεξιά χωρίς.</b> Στην ώρα ${D.t_fail} η δεξιά Συναρμολόγηση χαλάει, η αριστερή δουλεύει κανονικά.`,
     vrhelp:"Βάλε το κινητό στο κουτί VR. Άγγιξε για παύση."},
   en: {sub:"Visualization of the twin · precomputed data, simulation", chip:"SIMULATION · no connection to physical machines",
-    A:"With maintenance", B:"Without maintenance", C:"Maintenance + random failure", S:"Side by side", tour:"Tour", vr:"VR", reset:"Camera",
+    A:"With maintenance", B:"Without maintenance", C:"Maintenance + random failure", S:"Side by side", L:"Live twin", tour:"Tour", vr:"VR", reset:"Camera",
     time:"Time", wip:"Products on the line", cost:"Event cost", rul:"RUL", cyc:"cycles", est:"Estimated RUL", theta:"threshold θ",
     st:{ok:"NORMAL",warn:"WARNING",alarm:"ALARM",maint:"IN MAINTENANCE",fail:"FAILURE"},
     names:{"Κοπή":"Cutting","Συναρμολόγηση":"Assembly","Έλεγχος":"Inspection","Συσκευασία":"Packaging"},
@@ -482,6 +488,7 @@ const dustG = new THREE.BufferGeometry(); dustG.setAttribute("position", new THR
 const dust = new THREE.Points(dustG, new THREE.PointsMaterial({map:GLOW, color:0xaac4ff, size:0.12, transparent:true, opacity:0.5, depthWrite:false, blending:THREE.AdditiveBlending})); dust.frustumCulled = false; scene.add(dust);
 function clearWorlds() { worlds.forEach((w) => scene.remove(w.grp)); worlds = []; }
 function setMode(m) {
+  if (LIVE.on && m !== "L") stopLive(true);
   mode = m; clearWorlds();
   if (m === "S") { worlds = [buildWorld("A", -6.5), buildWorld("B", 6.5)]; cam.r = 27; cam.ph = 1.05; cam.ty = 1.5; }
   else { worlds = [buildWorld(m, 0)]; cam.r = 15.5; cam.ph = 1.12; cam.ty = 1.4; }
@@ -664,7 +671,7 @@ function refreshPanel() {
   document.getElementById("ph").textContent = T_().names[name] + " · " + T_().engine + " " + D.units[name];
   document.getElementById("ps").innerHTML = `<span style="color:${HEX(COL[level])}">● ${T_().st[level]}</span> · ${mode === "S" ? T_()[w.key] : ""}`;
   const c = document.getElementById("pc"), g = c.getContext("2d"), W = c.width, H_ = c.height; g.clearRect(0, 0, W, H_);
-  const x0 = 150, x1 = D.H, X = (v) => 10 + (v - x0) / (x1 - x0) * (W - 20), Y = (v) => H_ - 14 - v / 135 * (H_ - 28);
+  const x0 = mode === "L" ? Math.max(0, D.H - 120) : 150, x1 = Math.max(D.H, x0 + 2), X = (v) => 10 + (v - x0) / (x1 - x0) * (W - 20), Y = (v) => H_ - 14 - v / 135 * (H_ - 28);
   g.strokeStyle = "#1F2A3A"; g.lineWidth = 1; [0, 50, 100].forEach((v) => { g.beginPath(); g.moveTo(10, Y(v)); g.lineTo(W-10, Y(v)); g.stroke(); });
   g.setLineDash([6, 5]); g.strokeStyle = "#EF4444"; g.beginPath(); g.moveTo(10, Y(D.theta)); g.lineTo(W-10, Y(D.theta)); g.stroke();
   g.strokeStyle = "#F59E0B"; g.beginPath(); g.moveTo(10, Y(D.warn)); g.lineTo(W-10, Y(D.warn)); g.stroke(); g.setLineDash([]);
@@ -673,7 +680,8 @@ function refreshPanel() {
   g.stroke();
   g.fillStyle = "#8A97A8"; g.font = "20px Inter, sans-serif"; g.fillText(T_().est + " (" + T_().cyc + ")", 14, 22);
   g.fillStyle = "#C9D3E0"; g.fillRect(X(Math.min(tt, D.H)), 8, 2, H_ - 16);
-  document.getElementById("psh").innerHTML = (name === "Συναρμολόγηση" && w.key !== "B")
+  const LS = mode === "L" && LIVE.last ? LIVE.last.stations[name] : null;
+  document.getElementById("psh").innerHTML = LS ? `<div style="color:var(--muted);font-size:11px">${lang === "el" ? "Εκτίμηση twin (διάστημα 90%)" : "Twin estimate (90% band)"}</div><b>${LS.est == null ? "–" : LS.est}</b> (${LS.lo == null ? "–" : LS.lo} – ${LS.hi == null ? "–" : LS.hi})<br><span style="color:var(--muted);font-size:11px">${lang === "el" ? "Πραγματική RUL (μόνο για έλεγχο ακρίβειας): " : "True RUL (accuracy check only): "}${LS.truth == null ? "–" : LS.truth}</span>` : (name === "Συναρμολόγηση" && w.key !== "B" && D.shap)
     ? `<div style="color:var(--muted);font-size:11px">${T_().shap}</div>` + D.shap.map((s) => `${s.sensor} = ${s.value}: <b style="color:${s.shap < 0 ? "#EF4444" : "#3B82F6"}">${s.shap > 0 ? "+" : ""}${s.shap}</b>`).join("<br>")
     : `<div style="color:var(--muted)">${T_().tap}</div>`;
 }
@@ -683,6 +691,7 @@ function eventCost(key, tt) {
   let c = 0; D.worlds[key].orders.forEach((o) => { if (tt >= o.t) c += o.kind === "fail" ? D.cost_f[o.station] : D.cost_m[o.station]; }); return c;
 }
 function narrate() {
+  if (mode === "L") return narrateLive();
   const tt = Math.floor(t), n = T_(); let cls = "", html = "";
   const A = () => tt < D.t_warn ? ["", n.n_ok] : tt < D.t_order ? ["warn", n.n_warn()] : tt < D.t_order + 2 ? ["maint", n.n_order()] : ["ok", n.n_prev()];
   if (mode === "A") [cls, html] = A();
@@ -691,12 +700,24 @@ function narrate() {
   else [cls, html] = tt >= D.t_fail ? ["alarm", n.sbs()] : A();
   return [cls, html];
 }
+function narrateLive() {
+  const el = lang === "el", L = LIVE, tot = L.totals, fm = (v) => v.toLocaleString("en-US");
+  const nm = (x) => T_().names[x];
+  if (!L.connected) return ["alarm", el ? "<b>Δεν υπάρχει σύνδεση με τον twin.</b> Τρέξε στο laptop: <code>python src/run_live.py</code>" : "<b>No connection to the twin.</b> Run on the laptop: <code>python src/run_live.py</code>"];
+  if (L.recs.length && !L.autopilot) { const r = L.recs[0]; return ["warn", el ? `<b>Ο twin προτείνει συντήρηση: ${nm(r.station)}.</b> Εκτιμώμενη RUL ${r.est} κύκλοι. Συντήρηση €${fm(r.cost_m)} αντί βλάβης €${fm(r.cost_f)}. Πάτα «Εντολή συντήρησης».` : `<b>The twin recommends maintenance: ${nm(r.station)}.</b> Estimated RUL ${r.est} cycles. Maintenance €${fm(r.cost_m)} instead of failure €${fm(r.cost_f)}. Press “Order maintenance”.`]; }
+  const ev = L.log.filter((e) => L.t - e.t <= 8).slice(-1)[0];
+  if (ev) {
+    if (ev.type === "maintenance") return [ev.prevented ? "ok" : "maint", el ? `<b>Εντολή του twin: συντήρηση ${nm(ev.station)} (ώρα ${ev.t}).</b> ${ev.prevented ? `Χωρίς αυτήν θα έσπαγε σε ~${ev.true_rul} κύκλους. Εξοικονόμηση ≈ €${fm(ev.saved)}.` : "Έγινε νωρίς: δεν θα είχε χαλάσει."}` : `<b>Twin order: maintenance at ${nm(ev.station)} (hour ${ev.t}).</b> ${ev.prevented ? `Without it, it would have failed in ~${ev.true_rul} cycles. Saved ≈ €${fm(ev.saved)}.` : "Done early: it would not have failed."}`];
+    return ["alarm", el ? `<b>${ev.type === "random_failure" ? "Τυχαία βλάβη" : "Βλάβη"} στο ${nm(ev.station)} (ώρα ${ev.t}).</b> Στάση 8 ωρών, κόστος €${fm(ev.cost)}.` : `<b>${ev.type === "random_failure" ? "Random failure" : "Failure"} at ${nm(ev.station)} (hour ${ev.t}).</b> 8-hour stop, cost €${fm(ev.cost)}.`];
+  }
+  return ["", el ? `<b>Ζωντανή λειτουργία.</b> Ο twin διαβάζει τους αισθητήρες κάθε ώρα. Αυτόματος πιλότος: ${L.autopilot ? "ΝΑΙ" : "ΟΧΙ"} · Συντηρήσεις ${tot.n_maint} · Βλάβες ${tot.n_fail} · Εξοικονόμηση €${fm(tot.saved)}` : `<b>Live operation.</b> The twin reads the sensors every hour. Autopilot: ${L.autopilot ? "ON" : "OFF"} · Maintenance ${tot.n_maint} · Failures ${tot.n_fail} · Saved €${fm(tot.saved)}`];
+}
 function hud() {
   const tt = Math.floor(t), n = T_();
   document.getElementById("tt").textContent = n.time + " " + tt;
   let cost, wip;
   if (mode === "S") { cost = "A " + fmt(eventCost("A", tt)) + " · B " + fmt(eventCost("B", tt)) + " €"; wip = D.worlds.A.wip[Math.min(D.H, tt)].toFixed(0) + " | " + D.worlds.B.wip[Math.min(D.H, tt)].toFixed(0); }
-  else { cost = fmt(eventCost(mode, tt)) + " €"; wip = D.worlds[mode].wip[Math.min(D.H, tt)].toFixed(0); }
+  else { cost = (mode === "L" ? fmt(LIVE.totals.maint + LIVE.totals.fail) : fmt(eventCost(mode, tt))) + " €"; wip = D.worlds[mode].wip[Math.min(D.H, tt)].toFixed(0); }
   document.getElementById("kpis").innerHTML =
     `<div class="kpi"><div class="l">${n.time}</div><div class="v">${tt}</div></div><div class="kpi"><div class="l">${n.wip}</div><div class="v">${wip}</div></div><div class="kpi"><div class="l">${n.cost}</div><div class="v">${cost}</div></div>`;
   const [cls, html] = narrate(), el = document.getElementById("note"); el.className = "note " + cls; el.innerHTML = html;
@@ -705,9 +726,10 @@ function hud() {
 function buildUI() {
   const n = T_(), s = document.getElementById("scen");
   s.innerHTML = ["A", "B", "C", "S"].map((m) => `<button data-m="${m}" class="${m === mode ? "on" : ""}">${n[m]}</button>`).join("") +
-    `<button id="walkb" class="${walk.on ? "on" : ""}">🚶 ${lang === "el" ? "Περπάτημα" : "Walk"}</button><button id="handb" class="${hand.on ? "on" : ""}">✋ ${lang === "el" ? "Χέρι" : "Hand"}</button>${walk.on ? `<button id="gyrob" class="${walk.gyro ? "on" : ""}">🧭 ${lang === "el" ? "Γυροσκόπιο" : "Gyro"}</button>` : ""}<button id="tourb" class="${tour ? "on" : ""}">${n.tour}</button>${SHOW_VR ? `<button id="vrb">${n.vr}</button>` : ""}<button id="resetb">${n.reset}</button>`;
+    `<button id="livb" class="${LIVE.on ? "on" : ""}">● Live</button><button id="walkb" class="${walk.on ? "on" : ""}">🚶 ${lang === "el" ? "Περπάτημα" : "Walk"}</button><button id="handb" class="${hand.on ? "on" : ""}">✋ ${lang === "el" ? "Χέρι" : "Hand"}</button>${walk.on ? `<button id="gyrob" class="${walk.gyro ? "on" : ""}">🧭 ${lang === "el" ? "Γυροσκόπιο" : "Gyro"}</button>` : ""}<button id="tourb" class="${tour ? "on" : ""}">${n.tour}</button>${SHOW_VR ? `<button id="vrb">${n.vr}</button>` : ""}<button id="resetb">${n.reset}</button>`;
   s.querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => setMode(b.dataset.m));
   document.getElementById("tourb").onclick = () => { tour = !tour; syncTour(); };
+  document.getElementById("livb").onclick = () => (LIVE.on ? stopLive() : startLive());
   document.getElementById("walkb").onclick = () => (walk.on ? exitWalk() : enterWalk());
   document.getElementById("handb").onclick = toggleHand; const gb = document.getElementById("gyrob"); if (gb) gb.onclick = toggleGyro;
   if (SHOW_VR) document.getElementById("vrb").onclick = enterVR; document.getElementById("resetb").onclick = () => { setMode(mode); };
@@ -717,7 +739,7 @@ function buildUI() {
 }
 function syncTour() { const b = document.getElementById("tourb"); if (b) b.classList.toggle("on", tour); }
 function syncPlay() { document.getElementById("play").textContent = playing ? "❚❚" : "▶"; }
-document.getElementById("lang").onclick = () => { lang = lang === "el" ? "en" : "el"; buildUI(); hud(); buildSettings(); panelDirty = true; };
+document.getElementById("lang").onclick = () => { lang = lang === "el" ? "en" : "el"; buildUI(); hud(); buildSettings(); panelDirty = true; if (LIVE.on) { buildLive(); updateLive(); } };
 document.getElementById("play").onclick = () => { playing = !playing; syncPlay(); };
 const tl = document.getElementById("tl");
 tl.oninput = () => { t = parseFloat(tl.value); hud(); };
@@ -1019,13 +1041,84 @@ function audioUpdate(time) {
   AU.alarm.gain.setTargetAtTime(worst >= 3 && Math.sin(time * 8) > 0 ? 0.035 : 0, now, 0.01);
 }
 
+
+// ---------- ζωντανός twin (websocket) ----------
+const LIVE = {on:false, ws:null, t:0, last:null, totals:{maint:0, fail:0, saved:0, n_maint:0, n_fail:0, n_prevented:0}, recs:[], autopilot:true, connected:false, log:[], saved:null, sig:""};
+const LURL = Q.get("live") && Q.get("live").startsWith("ws") ? Q.get("live") : "ws://localhost:8765";
+const LT = {el:{title:"Ζωντανός twin ↔ εργοστάσιο", on:"συνδεδεμένο", off:"αποσυνδεδεμένο", ap:"Αυτόματος πιλότος", apOn:"ΝΑΙ", apOff:"ΟΧΙ", speed:"Ταχύτητα (δευτ. ανά ώρα)", fail:"Τυχαία βλάβη στο…", order:"Εντολή συντήρησης", recs:"Προτάσεις του twin", reset:"Επανεκκίνηση", tot:"Συντηρήσεις / Βλάβες / Εξοικονόμηση", hint:"Το εργοστάσιο στέλνει αισθητήρες. Ο twin εκτιμά RUL και στέλνει εντολές πίσω."},
+  en:{title:"Live twin ↔ plant", on:"connected", off:"disconnected", ap:"Autopilot", apOn:"ON", apOff:"OFF", speed:"Speed (sec per hour)", fail:"Random failure at…", order:"Order maintenance", recs:"Twin recommendations", reset:"Restart", tot:"Maintenance / Failures / Saved", hint:"The plant sends sensors. The twin estimates RUL and sends commands back."}};
+function lsend(o) { if (LIVE.ws && LIVE.ws.readyState === 1) LIVE.ws.send(JSON.stringify(o)); }
+function ensureLen(arr, n) { while (arr.length < n) arr.push(arr[arr.length - 1]); }
+function setAt(arr, idx, v) { ensureLen(arr, idx); arr[idx] = v; }
+const normS = (r) => [r[0] == null ? 125 : r[0], r[1], r[2]];
+function liveInit(m) {
+  const w = {orders:[], state:{}, wip:[], queues:{}}, h = m.wip.length, off = Math.max(0, m.t - h + 1);
+  m.stations.forEach((st) => { const a = m.hist[st].map(normS), f = a[0] || [125, "ok", 0]; w.state[st] = Array(off).fill(f).concat(a); ensureLen(w.state[st], 3);
+    const q = m.queues[st]; w.queues[st] = Array(off).fill(q[0] || 0).concat(q); ensureLen(w.queues[st], 3); });
+  w.wip = Array(off).fill(m.wip[0] || 0).concat(m.wip); ensureLen(w.wip, 3);
+  D.worlds.L = w; D.H = Math.max(2, m.t); D.theta = m.theta; D.warn = m.warn; D.cap = m.cap; D.cost_m = m.cost_m; D.cost_f = m.cost_f; D.shap = D.shap || [];
+  LIVE.t = m.t; LIVE.totals = m.totals; LIVE.autopilot = m.autopilot; LIVE.log = m.log.slice(); LIVE.recs = []; LIVE.last = null; t = m.t;
+  if (mode !== "L") { mode = "L"; setMode("L"); buildUI(); } else { setMode("L"); }
+  playing = true; syncPlay(); hud(); updateLive();
+}
+function liveTick(m) {
+  const w = D.worlds.L; if (!w) return;
+  LIVE.last = m; D.H = Math.max(2, m.t);
+  D.stations.forEach((st) => { const r = m.stations[st]; setAt(w.state[st], m.t, [r.est == null ? 125 : r.est, r.level, r.cycle]); setAt(w.queues[st], m.t, m.queues[st]); if (r.unit != null) D.units[st] = r.unit; ensureLen(w.state[st], D.H + 2); ensureLen(w.queues[st], D.H + 2); });
+  setAt(w.wip, m.t, m.wip); ensureLen(w.wip, D.H + 2);
+  m.events.forEach((e) => { if (e.type !== "restart") LIVE.log.push(e); });
+  LIVE.t = m.t; LIVE.totals = m.totals; LIVE.recs = m.recs; LIVE.autopilot = m.autopilot; t = m.t; hud(); updateLive();
+}
+function startLive() {
+  if (LIVE.on) return; LIVE.on = true; LIVE.saved = {H:D.H, units:Object.assign({}, D.units), t:t, mode:mode, cost_m:D.cost_m, cost_f:D.cost_f};
+  tl.disabled = true; buildLive(); document.getElementById("live").style.display = "block";
+  D.worlds.L = {orders:[], state:Object.fromEntries(D.stations.map((st) => [st, [[125, "ok", 0], [125, "ok", 0], [125, "ok", 0]]])), wip:[0, 0, 0], queues:Object.fromEntries(D.stations.map((st) => [st, [0, 0, 0]]))};
+  D.H = 2; mode = "L"; setMode("L"); buildUI(); hud();
+  const open = () => { try { const ws = new WebSocket(LURL); LIVE.ws = ws;
+    ws.onopen = () => { LIVE.connected = true; updateLive(); hud(); };
+    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === "init") liveInit(m); else if (m.type === "state") liveTick(m); else if (m.type === "autopilot") { LIVE.autopilot = m.on; updateLive(); } };
+    ws.onclose = () => { LIVE.connected = false; updateLive(); hud(); if (LIVE.on) setTimeout(open, 2000); };
+    ws.onerror = () => {}; } catch (_) { LIVE.connected = false; } };
+  open();
+}
+function stopLive(fromSetMode) {
+  if (!LIVE.on) return; LIVE.on = false; try { LIVE.ws.onclose = null; LIVE.ws.close(); } catch (_) {} LIVE.connected = false;
+  const sv = LIVE.saved; D.H = sv.H; D.units = sv.units; D.cost_m = sv.cost_m; D.cost_f = sv.cost_f; t = sv.t; tl.disabled = false; tl.value = t;
+  document.getElementById("live").style.display = "none"; delete D.worlds.L;
+  if (!fromSetMode) { mode = "A"; setMode("A"); buildUI(); hud(); } else buildUI();
+}
+function buildLive() {
+  const n = LT[lang], el = document.getElementById("live");
+  el.innerHTML = `<h3><span class="dot" id="ldot"></span><span>${n.title}</span></h3><div class="sub" id="lst"></div>
+    <div class="lab">${n.ap}</div><div class="row2"><button id="lap"></button></div>
+    <div class="lab">${n.speed}</div><div class="row2">${[0.25, 0.5, 1, 2].map((v) => `<button data-sp="${v}">${v}</button>`).join("")}<button id="lpause">❚❚</button></div>
+    <div class="lab">${n.fail}</div><div class="row2">${D.stations.map((st, i) => `<button data-f="${st}">${T_().names[st]}</button>`).join("")}</div>
+    <div id="lrecs"></div><div class="lab">${n.tot}</div><div class="tot" id="ltot"></div><div class="row2"><button id="lreset">${n.reset}</button></div><div class="sub">${n.hint}</div>`;
+  el.querySelector("h3").onclick = () => el.classList.toggle("min");
+  el.querySelector("#lap").onclick = () => lsend({cmd:"autopilot", on:!LIVE.autopilot});
+  el.querySelectorAll("[data-sp]").forEach((b) => b.onclick = () => lsend({cmd:"speed", sec:parseFloat(b.dataset.sp)}));
+  let run = true; el.querySelector("#lpause").onclick = () => { run = !run; lsend({cmd:"pause", run}); el.querySelector("#lpause").textContent = run ? "❚❚" : "▶"; };
+  el.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => lsend({cmd:"inject_failure", station:b.dataset.f}));
+  el.querySelector("#lreset").onclick = () => lsend({cmd:"reset", seed:Math.floor(Math.random() * 1000)});
+  LIVE.sig = "";
+}
+function updateLive() {
+  const el = document.getElementById("live"); if (!LIVE.on || !el.querySelector("#ldot")) return; const n = LT[lang];
+  el.querySelector("#ldot").classList.toggle("on", LIVE.connected); el.querySelector("#lst").textContent = (LIVE.connected ? n.on : n.off) + " · " + LURL;
+  el.querySelector("#lap").textContent = n.ap + ": " + (LIVE.autopilot ? n.apOn : n.apOff); el.querySelector("#lap").classList.toggle("on", LIVE.autopilot);
+  const T = LIVE.totals; el.querySelector("#ltot").textContent = `${T.n_maint} / ${T.n_fail} / €${T.saved.toLocaleString("en-US")}`;
+  const sig = LIVE.recs.map((r) => r.station).join("|") + lang; if (sig !== LIVE.sig) { LIVE.sig = sig; const rc = el.querySelector("#lrecs");
+    rc.innerHTML = LIVE.recs.length && !LIVE.autopilot ? `<div class="lab">${n.recs}</div>` + LIVE.recs.map((r) => `<div class="rec"><b>${T_().names[r.station]}</b> · RUL ${r.est}<br><button data-o="${r.station}">${n.order}</button></div>`).join("") : "";
+    rc.querySelectorAll("[data-o]").forEach((b) => b.onclick = () => lsend({cmd:"order", station:b.dataset.o})); }
+}
+
 // ---------- κύκλος ζωής ----------
 function resize() { renderer.setSize(innerWidth, innerHeight, false); if (composer) composer.setSize(innerWidth, innerHeight); showRot(); }
 addEventListener("resize", resize);
 const clock = new THREE.Clock(); let acc = 0, fpsN = 0, fpsT = 0, downgrades = 0;
 function render() {
   const dt = Math.min(0.05, clock.getDelta()), time = clock.elapsedTime;
-  if (playing) { t += dt * 2.0 * speedMul; if (t >= D.H) { t = D.H; playing = false; syncPlay(); } tl.value = t; }
+  if (LIVE.on) { t = LIVE.t; tl.value = t; } else if (playing) { t += dt * 2.0 * speedMul; if (t >= D.H) { t = D.H; playing = false; syncPlay(); } tl.value = t; }
   if (tour && !vr) { cam.th += dt * 0.16; cam.ph = 1.0 + Math.sin(time * 0.25) * 0.18; }
   worlds.forEach((w) => { updateWorld(w, dt, time); drawTitle(w, T_()[w.key]); });
   { const a = dustG.attributes.position, ar = a.array; for (let k = 0; k < DUST_N; k++) { ar[k*3+1] += dt * (0.05 + (k % 7) * 0.012); ar[k*3] += Math.sin(time * 0.2 + k) * dt * 0.05; if (ar[k*3+1] > 7) ar[k*3+1] = 0; } a.needsUpdate = true; }
@@ -1051,6 +1144,7 @@ loadModels().then(() => fetch("data.json")).then((r) => r.json()).then((d) => {
   tl.value = t; if (Q.get("play") === "0") playing = false; syncPlay();
   setMode(mode); buildUI(); hud(); applySettings();
   if (Q.get("tour") === "1") { tour = true; syncTour(); }
+  if (Q.get("mode") === "L" || Q.get("live")) startLive();
   if (Q.get("vr") === "1") enterVR();
   if (Q.get("th")) cam.th = parseFloat(Q.get("th"));
   document.getElementById("load").style.display = "none"; window.__ready = true;

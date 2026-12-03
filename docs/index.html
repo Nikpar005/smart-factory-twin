@@ -35,7 +35,14 @@ button.on{background:var(--primary);border-color:var(--primary)}
 #panel canvas{width:100%;height:120px;display:block;background:#0B1018;border:1px solid var(--line);border-radius:4px}
 #panel .sh{font-size:12px;margin-top:8px;line-height:1.5}#panel .sh b{font-family:'IBM Plex Mono',monospace;font-weight:600}
 #panel .x{position:absolute;right:6px;top:6px;padding:2px 8px;min-height:26px}
-body.vr .hud,body.vr #panel{display:none}
+body.vr .hud,body.vr #panel,body.vr #settings,body.vr #fps{display:none!important}
+#settings{position:fixed;right:10px;top:96px;width:min(340px,calc(100vw - 20px));max-height:calc(100vh - 220px);overflow:auto;z-index:8;padding:12px;display:none;touch-action:pan-y}
+#settings h3{margin:0 0 8px;font-size:14px}#settings h4{margin:12px 0 6px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+#settings .g{display:flex;flex-wrap:wrap;gap:6px}#settings .g button{padding:6px 9px;min-height:30px;font-size:12px}
+#settings label{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-top:8px;gap:10px}
+#settings input[type=range]{flex:1;accent-color:var(--primary)}#settings .v{font:600 12px 'IBM Plex Mono',monospace;min-width:44px;text-align:right}
+#fps{position:fixed;left:10px;top:92px;z-index:7;font:600 12px 'IBM Plex Mono',monospace;color:#9CC1FF;background:#131B26cc;border:1px solid var(--line);border-radius:4px;padding:3px 7px;display:none}
+#rot{position:fixed;inset:0;z-index:15;display:none;align-items:center;justify-content:center;background:#0B1018;color:var(--text);font-size:18px;text-align:center;padding:30px;gap:12px}
 #vrexit{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9;display:none}
 body.vr #vrexit{display:block}
 #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:20;font-size:14px;color:var(--muted)}
@@ -48,12 +55,15 @@ body.vr #vrexit{display:block}
 <div class="hud top">
   <div class="row" style="justify-content:space-between;align-items:flex-start">
     <div><div class="brand">Smart Factory Twin · 3D</div><div class="sub" id="sub"></div></div>
-    <div class="row"><span class="chip" id="chip"></span><button id="lang">EN</button></div>
+    <div class="row"><span class="chip" id="chip"></span><button id="fs" title="Full screen">⛶</button><button id="gear" title="Settings">⚙</button><button id="lang">EN</button></div>
   </div>
   <div class="seg" id="scen"></div>
 </div>
 <div id="panel" class="card"><button class="x" id="px">✕</button><h3 id="ph"></h3><div class="s" id="ps"></div><canvas id="pc" width="600" height="240"></canvas><div class="sh" id="psh"></div></div>
 <button id="vrexit">✕</button>
+<div id="settings" class="card"></div>
+<div id="fps"></div>
+<div id="rot">↻ <span id="rott"></span></div>
 <div class="hud bottom">
   <div class="kpis" id="kpis"></div>
   <div class="note" id="note"></div>
@@ -66,7 +76,7 @@ body.vr #vrexit{display:block}
 <script>
 "use strict";
 const Q = new URLSearchParams(location.search);
-const SHOW_VR = Q.get("vr") !== null; // το VR είναι κρυμμένο προς το παρόν· ανοίγει με ?vr=0 (κουμπί) ή ?vr=1 (απευθείας)
+const SHOW_VR = true; // το VR είναι κρυμμένο προς το παρόν· ανοίγει με ?vr=0 (κουμπί) ή ?vr=1 (απευθείας)
 let lang = Q.get("lang") === "en" ? "en" : (Q.get("lang") === "el" ? "el" : ((navigator.language || "").startsWith("el") ? "el" : "en"));
 const TXT = {
   el: {sub:"Οπτικοποίηση του twin · προϋπολογισμένα δεδομένα, προσομοίωση", chip:"ΠΡΟΣΟΜΟΙΩΣΗ · καμία σύνδεση με φυσικές μηχανές",
@@ -112,8 +122,18 @@ const XS = [-6.3, -2.1, 2.1, 6.3];
 const canvas = document.getElementById("c");
 const MOBILE = Math.min(innerWidth, innerHeight) < 700 || /Android|iPhone|iPad/i.test(navigator.userAgent);
 const LOW = Q.get("q") === "low";
+const PRESETS = {
+  low:   {shadows:false, post:false, bloom:false, msaa:0, env:false, particles:false, shafts:false, scale:0.75, shadowRes:1024},
+  medium:{shadows:true,  post:true,  bloom:false, msaa:2, env:true,  particles:true,  shafts:false, scale:1,    shadowRes:1024},
+  high:  {shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:1,    shadowRes:2048},
+  ultra: {shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:1.5,  shadowRes:4096}};
+let S = Object.assign({preset:LOW ? "low" : "auto", fps:false, vrScale:0.9, depth:0.45, dist:1.0, lens:0, vfov:85}, PRESETS[MOBILE ? "medium" : "high"]);
+try { const sv = JSON.parse(localStorage.getItem("sft3d") || "null"); if (sv && !LOW) Object.assign(S, sv); } catch (e) {}
+let autoLevel = MOBILE ? "medium" : "high", G = null, envTex = null;
+const saveS = () => { try { localStorage.setItem("sft3d", JSON.stringify(S)); } catch (e) {} };
+const effective = () => S.preset === "auto" ? Object.assign({}, S, PRESETS[autoLevel]) : (S.preset === "custom" ? S : Object.assign({}, S, PRESETS[S.preset]));
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:"high-performance"});
-const PR = Math.min(window.devicePixelRatio || 1, MOBILE ? 1.5 : 2);
+let PR = Math.min(window.devicePixelRatio || 1, MOBILE ? 1.5 : 2); const PR0 = PR;
 renderer.setPixelRatio(PR);
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
@@ -126,7 +146,7 @@ scene.add(new THREE.HemisphereLight(0x6f88b3, 0x070a10, 0.3));
 const sun = new THREE.DirectionalLight(0xdbe6ff, 0.85); sun.position.set(7, 15, 9); sun.castShadow = !LOW;
 sun.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048);
 Object.assign(sun.shadow.camera, {left:-17, right:17, top:15, bottom:-15, near:1, far:45});
-sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; scene.add(sun);
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; scene.add(sun); scene.add(camera);
 const rim = new THREE.DirectionalLight(0x3B82F6, 0.45); rim.position.set(-9, 6, -8); scene.add(rim);
 
 function noiseCanvas(w, h, base, spread, speck) {
@@ -152,7 +172,7 @@ const grid = new THREE.GridHelper(90, 90, 0x1b2638, 0x121b29); grid.position.y =
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color:new THREE.Color(col).multiplyScalar(k), side:THREE.DoubleSide}));
     m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m);
   });
-  try { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(es, 0.03).texture; pm.dispose(); } catch (e) { console.warn("env", e); }
+  try { const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromScene(es, 0.03).texture; scene.environment = envTex; pm.dispose(); } catch (e) { console.warn("env", e); }
 })();
 
 // μεταεπεξεργασία: bloom + tone mapping + vignette
@@ -166,20 +186,35 @@ const GradeShader = {
       float v = smoothstep(0.95, 0.2, length((vUv-0.5)*vec2(1.0,0.9))); col *= mix(0.5, 1.0, v);
       col += (fract(sin(dot(vUv*(1.0+time), vec2(12.9898,78.233)))*43758.5453)-0.5)*0.012; gl_FragColor = vec4(col, 1.0); }`
 };
+let bloomPass = null;
 function initComposer() {
-  if (LOW || !THREE.EffectComposer) return;
+  if (composer) { try { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); } catch (e) {} composer = null; }
+  if (!G.post || !THREE.EffectComposer) return;
   try {
     const gl2 = renderer.capabilities.isWebGL2, half = renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float");
     const opts = {type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, format: THREE.RGBAFormat};
     const w = Math.floor(innerWidth * PR), h = Math.floor(innerHeight * PR);
-    const rt = gl2 ? new THREE.WebGLMultisampleRenderTarget(w, h, opts) : new THREE.WebGLRenderTarget(w, h, opts);
-    if (gl2) rt.samples = MOBILE ? 2 : 4;
+    const rt = gl2 && G.msaa > 0 ? new THREE.WebGLMultisampleRenderTarget(w, h, opts) : new THREE.WebGLRenderTarget(w, h, opts);
+    if (gl2 && G.msaa > 0) rt.samples = G.msaa;
     composer = new THREE.EffectComposer(renderer, rt); composer.setPixelRatio(PR);
     composer.addPass(new THREE.RenderPass(scene, camera));
-    const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.55, 0.5, 1.0); composer.addPass(bloom);
+    bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.55, 0.5, 1.0); bloomPass.enabled = G.bloom; composer.addPass(bloomPass);
     grade = new THREE.ShaderPass(GradeShader); composer.addPass(grade);
     composer.setSize(innerWidth, innerHeight);
   } catch (e) { console.warn("composer", e); composer = null; }
+}
+function applySettings() {
+  G = effective();
+  renderer.shadowMap.enabled = G.shadows; sun.castShadow = G.shadows;
+  if (sun.shadow.mapSize.x !== G.shadowRes) { sun.shadow.mapSize.set(G.shadowRes, G.shadowRes); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  scene.environment = G.env ? envTex : null;
+  scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
+  if (typeof dust !== "undefined") dust.visible = G.particles;
+  if (typeof worlds !== "undefined") worlds.forEach((w) => w.cones.forEach((c) => { c.visible = G.shafts; }));
+  PR = Math.min(PR0 * G.scale, 3); renderer.setPixelRatio(PR);
+  initComposer(); resize(); saveS();
+  document.getElementById("fps").style.display = S.fps && !vr ? "block" : "none";
+  if (typeof buildSettings === "function") buildSettings();
 }
 
 function glowTex() {
@@ -290,18 +325,19 @@ function buildWorld(key, z) {
   const rig = new THREE.Group(); grp.add(rig);
   [-2.4, 2.4].forEach((zz) => { rig.add(box(20, 0.1, 0.22, new THREE.MeshBasicMaterial({color:new THREE.Color(0xdbe8ff).multiplyScalar(2.2)}), 0, 7.4, zz)); rig.add(box(20.4, 0.08, 0.08, metal, 0, 7.55, zz)); });
   for (let k = -4; k <= 4; k++) rig.add(box(0.08, 0.08, 5.2, metal, k * 2.4, 7.55, 0));
+  const cones = [];
   XS.forEach((xx) => {
     const cg = new THREE.ConeGeometry(2.6, 7, 28, 1, true); cg.translate(0, -3.5, 0);
-    const cone = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({color:0x7aa7ff, transparent:true, opacity:0.018, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide})); cone.position.set(xx, 7.35, 0); grp.add(cone);
+    const cone = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({color:0x7aa7ff, transparent:true, opacity:0.018, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide})); cone.position.set(xx, 7.35, 0); cone.visible = G ? G.shafts : true; cones.push(cone); grp.add(cone);
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 6.5), new THREE.MeshBasicMaterial({map:GLOW, color:0x6f9cff, transparent:true, opacity:0.07, blending:THREE.AdditiveBlending, depthWrite:false})); pool.rotation.x = -Math.PI/2; pool.position.set(xx, 0.03, 0); grp.add(pool);
   });
   grp.add(box(22, 0.1, 0.12, metalL, 0, 0.5, 0.7)); grp.add(box(22, 0.1, 0.12, metalL, 0, 0.5, -0.7));
   const machines = D.stations.map((n, i) => { const m = buildMachine(n, i); grp.add(m.g); return m; });
   const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.3, 0.34), boxMat, 4*48 + 16);
-  inst.frustumCulled = false; inst.castShadow = !LOW; grp.add(inst);
+  inst.frustumCulled = false; inst.castShadow = true; grp.add(inst);
   const title = label(6.6, 0.95); title.position.set(0, 5.9, 0); grp.add(title);
   const flow = []; for (let k = 0; k < 14; k++) flow.push({x:-10 + k*1.4});
-  return {key, z, grp, rig, belt, machines, inst, flow, title, data: D.worlds[key]};
+  return {key, z, grp, rig, cones, belt, machines, inst, flow, title, data: D.worlds[key]};
 }
 
 let worlds = [], mode = "A", t = 185, playing = true, speedMul = 1, tour = false, vr = false;
@@ -375,7 +411,7 @@ function updateWorld(w, dt, time) {
     m.beacon.material.emissiveIntensity = 0.5 + 1.2 * pulse; m.glow.material.opacity = 0.5 + 0.5 * pulse; m.light.intensity = 0.7 + 1.3 * pulse * (level === "ok" ? 0.4 : 1);
     m.strip.emissive.setHex(col); m.strip.emissiveIntensity = (level === "fail" || level === "alarm") ? 0.8 + 1.4 * pulse : 1.5;
     m.sweep.visible = level === "fail" || level === "alarm"; if (m.sweep.visible) { m.sweep.rotation.y += dt * 4.5; m.sweep.children[0].material.color.setHex(col); }
-    m.smoke.visible = level === "fail";
+    m.smoke.visible = level === "fail" && G.particles;
     if (m.smoke.visible) { const sa = m.smoke.geometry.attributes.position, ar = sa.array;
       for (let k = 0; k < m.svel.length; k++) { m.svel[k] += dt * 0.35; if (m.svel[k] > 1) m.svel[k] -= 1; const u = m.svel[k]; ar[k*3] = Math.sin(k*12.3 + time*0.4) * 0.5 * u + (k%5-2)*0.12; ar[k*3+1] = 1.8 + u * 3.6; ar[k*3+2] = Math.cos(k*7.1 + time*0.3) * 0.5 * u; }
       sa.needsUpdate = true; m.smoke.material.opacity = 0.32; }
@@ -387,7 +423,7 @@ function updateWorld(w, dt, time) {
     drawLabel(m, level, est, D.units[m.name]);
     // σπίθες
     const attr = m.pts.geometry.attributes.position, arr = attr.array;
-    m.pts.visible = level === "fail";
+    m.pts.visible = level === "fail" && G.particles;
     if (m.pts.visible) for (let k = 0; k < m.vel.length; k++) {
       const v = m.vel[k]; v[3] += dt * 1.4; if (v[3] > 1) { v[3] = 0; v[0] = (Math.random()-0.5)*2.2; v[1] = Math.random()*2.4+1.2; v[2] = (Math.random()-0.5)*2.2; }
       arr[k*3] = (Math.random()-0.5)*0.6 + v[0]*v[3]*0.7; arr[k*3+1] = 1.6 + v[1]*v[3] - 2.2*v[3]*v[3]; arr[k*3+2] = (Math.random()-0.5)*0.6 + v[2]*v[3]*0.7;
@@ -423,9 +459,9 @@ function updateWorld(w, dt, time) {
 let orient = null, yaw0 = null;
 function applyCamera() {
   if (vr) {
-    camera.position.set(0, 2.0, 12.5);
-    if (orient) camera.quaternion.copy(orient); else camera.lookAt(0, 1.6, 0);
-    return;
+    const vp = VPS[vpIdx]; camera.position.set(vp.p[0], vp.p[1], vp.p[2]);
+    const base = orient || tmpQb.setFromEuler(tmpE.set(look.pitch, look.yaw, 0, "YXZ"));
+    camera.quaternion.setFromAxisAngle(UP, vp.yaw).multiply(base); return;
   }
   const sx = Math.sin(cam.ph) * Math.sin(cam.th), sz = Math.sin(cam.ph) * Math.cos(cam.th), sy = Math.cos(cam.ph);
   const R = cam.r * (innerWidth / innerHeight < 1 ? 1.8 : 1), th = cam.th + (innerWidth / innerHeight < 1 ? 0.55 : 0);
@@ -438,7 +474,7 @@ canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.point
 const pointers = new Map();
 canvas.addEventListener("pointermove", (e) => {
   if (!pointers.has(e.pointerId)) return; const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, e);
-  if (vr) return;
+  if (vr) { if (sensorless) { look.yaw -= (e.clientX - prev.clientX) * 0.005; look.pitch = Math.max(-1.2, Math.min(1.2, look.pitch - (e.clientY - prev.clientY) * 0.004)); } return; }
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
     if (pinch) cam.r = Math.max(6, Math.min(40, cam.r * pinch / d)); pinch = d; moved = 99; tour = false; syncTour(); return;
@@ -529,34 +565,190 @@ function buildUI() {
 }
 function syncTour() { const b = document.getElementById("tourb"); if (b) b.classList.toggle("on", tour); }
 function syncPlay() { document.getElementById("play").textContent = playing ? "❚❚" : "▶"; }
-document.getElementById("lang").onclick = () => { lang = lang === "el" ? "en" : "el"; buildUI(); hud(); };
+document.getElementById("lang").onclick = () => { lang = lang === "el" ? "en" : "el"; buildUI(); hud(); buildSettings(); panelDirty = true; };
 document.getElementById("play").onclick = () => { playing = !playing; syncPlay(); };
 const tl = document.getElementById("tl");
 tl.oninput = () => { t = parseFloat(tl.value); hud(); };
 
-// ---------- VR ----------
+// ---------- VR (μάσκα / cardboard) ----------
+const SETS = {
+  el:{title:"Ρυθμίσεις γραφικών", preset:"Προεπιλογή", auto:"Αυτόματο", low:"Χαμηλά", medium:"Μεσαία", high:"Υψηλά", ultra:"Ultra", custom:"Προσαρμοσμένο",
+    shadows:"Σκιές", post:"Μεταεπεξεργασία", bloom:"Λάμψη (bloom)", env:"Αντανακλάσεις", particles:"Σωματίδια (σκόνη, καπνός)", shafts:"Κώνοι φωτός", fps:"Μετρητής FPS",
+    msaa:"Εξομάλυνση ακμών", scale:"Ανάλυση", vrh:"Ρυθμίσεις VR", depth:"Βάθος 3D", dist:"Παραμόρφωση φακού", lens:"Θέση φακών", vfov:"Οπτικό πεδίο", vrres:"Ανάλυση VR",
+    off:"Κλειστό", hint:"Οι αλλαγές εφαρμόζονται αμέσως και αποθηκεύονται.",
+    p_play:"Παύση/Play", p_scen:"Σενάριο", p_view:"Θέση", p_center:"Κέντρο", p_exit:"Έξοδος", p_dp:"Βάθος +", p_dm:"Βάθος −", p_kp:"Φακός +", p_km:"Φακός −", p_speed:"Ταχύτητα",
+    vps:["Μπροστά","Κοντά","Δίπλα στη γραμμή"], rot:"Γύρνα το κινητό οριζόντια και βάλε το στη μάσκα", intro:"Κοίτα το κουμπί για 1 δευτερόλεπτο για να το πατήσεις"},
+  en:{title:"Graphics settings", preset:"Preset", auto:"Auto", low:"Low", medium:"Medium", high:"High", ultra:"Ultra", custom:"Custom",
+    shadows:"Shadows", post:"Post-processing", bloom:"Bloom", env:"Reflections", particles:"Particles (dust, smoke)", shafts:"Light shafts", fps:"FPS counter",
+    msaa:"Anti-aliasing", scale:"Resolution", vrh:"VR settings", depth:"3D depth", dist:"Lens distortion", lens:"Lens position", vfov:"Field of view", vrres:"VR resolution",
+    off:"Off", hint:"Changes apply immediately and are saved.",
+    p_play:"Pause/Play", p_scen:"Scenario", p_view:"Position", p_center:"Recenter", p_exit:"Exit", p_dp:"Depth +", p_dm:"Depth −", p_kp:"Lens +", p_km:"Lens −", p_speed:"Speed",
+    vps:["Front","Close","Beside the line"], rot:"Turn the phone to landscape and put it in the viewer", intro:"Look at a button for 1 second to press it"}
+};
+const VPS = [{p:[0, 2.0, 12.5], yaw:0}, {p:[0, 1.8, 5.4], yaw:0}, {p:[-10.5, 1.8, 3.4], yaw:-1.25}];
+let vpIdx = 0, sensorless = false, sensorSeen = false, lastAlpha = null, wakeLock = null;
+const look = {yaw:0, pitch:-0.1}, tmpQb = new THREE.Quaternion(), tmpE = new THREE.Euler();
 const eul = new THREE.Euler(), q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), zee = new THREE.Vector3(0, 0, 1), q0 = new THREE.Quaternion();
 function onOrient(e) {
   if (e.alpha === null || e.alpha === undefined) return;
+  sensorSeen = true; sensorless = false; lastAlpha = e.alpha;
   if (yaw0 === null) yaw0 = e.alpha;
   const o = (screen.orientation && screen.orientation.angle || 0) * Math.PI / 180;
   eul.set(THREE.MathUtils.degToRad(e.beta), THREE.MathUtils.degToRad(e.alpha - yaw0), -THREE.MathUtils.degToRad(e.gamma), "YXZ");
   orient = (orient || new THREE.Quaternion()).setFromEuler(eul).multiply(q1).multiply(q0.setFromAxisAngle(zee, -o));
 }
+function recenter() { yaw0 = lastAlpha; look.yaw = 0; look.pitch = -0.1; }
+
+// παραμόρφωση φακού (barrel) + tone mapping για κάθε μάτι
+const eyeRT = {rt:null, w:0, h:0};
+function ensureEye(w, h) {
+  if (eyeRT.rt && eyeRT.w === w && eyeRT.h === h) return; if (eyeRT.rt) eyeRT.rt.dispose();
+  const gl2 = renderer.capabilities.isWebGL2, half = renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float");
+  const o = {type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, format: THREE.RGBAFormat};
+  eyeRT.rt = gl2 ? new THREE.WebGLMultisampleRenderTarget(w, h, o) : new THREE.WebGLRenderTarget(w, h, o); if (gl2) eyeRT.rt.samples = MOBILE ? 2 : 4;
+  eyeRT.w = w; eyeRT.h = h;
+}
+const distScene = new THREE.Scene(), distCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const distMat = new THREE.ShaderMaterial({
+  uniforms:{tEye:{value:null}, k1:{value:0.44}, k2:{value:0.16}, lens:{value:0}, aspect:{value:1}, exposure:{value:0.62}},
+  vertexShader:"varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+  fragmentShader:`uniform sampler2D tEye; uniform float k1; uniform float k2; uniform float lens; uniform float aspect; uniform float exposure; varying vec2 vUv;
+    vec3 aces(vec3 x){ x *= exposure; return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
+    void main(){
+      vec2 c = vec2(0.5 + lens, 0.5); vec2 sc = vec2(aspect, 1.0) * 2.0; vec2 d = (vUv - c) * sc; float r2 = dot(d, d);
+      float f = (1.0 + k1 * r2 + k2 * r2 * r2) / (1.0 + k1 + k2); vec2 uv = d * f / sc + vec2(0.5);
+      if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+      vec3 col = pow(aces(texture2D(tEye, uv).rgb), vec3(1.0/2.2)); float r = sqrt(r2); col *= 1.0 - smoothstep(1.05, 1.35, r);
+      gl_FragColor = vec4(col, 1.0); }`
+});
+distScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), distMat));
+
+// πίνακας ελέγχου μέσα στον χώρο (με το βλέμμα)
+const PCW = 1024, PCH = 480, panelC = document.createElement("canvas"); panelC.width = PCW; panelC.height = PCH;
+const panelTex = new THREE.CanvasTexture(panelC);
+const vrPanel = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6 * PCH / PCW), new THREE.MeshBasicMaterial({map:panelTex, transparent:true, depthTest:false}));
+vrPanel.renderOrder = 30; vrPanel.visible = false; scene.add(vrPanel);
+const retC = document.createElement("canvas"); retC.width = retC.height = 128; const retTex = new THREE.CanvasTexture(retC);
+const reticle = new THREE.Sprite(new THREE.SpriteMaterial({map:retTex, transparent:true, depthTest:false})); reticle.scale.set(0.09, 0.09, 1); reticle.position.set(0, 0, -2); reticle.renderOrder = 40; reticle.visible = false; camera.add(reticle);
+const SPEEDS_V = [0.5, 1, 2];
+const BTN = [
+  {id:"play", x:20, y:200, w:190, h:110, label:() => T_ ? (playing ? "❚❚ " : "▶ ") + SETS[lang].p_play : "", act:() => { playing = !playing; syncPlay(); }},
+  {id:"scen", x:220, y:200, w:190, h:110, label:() => SETS[lang].p_scen + ": " + (mode === "S" ? "A|B" : mode), act:() => { const m = ["A", "B", "C", "S"]; setMode(m[(m.indexOf(mode) + 1) % 4]); }},
+  {id:"view", x:420, y:200, w:190, h:110, label:() => SETS[lang].p_view + ": " + SETS[lang].vps[vpIdx], act:() => { vpIdx = (vpIdx + 1) % VPS.length; placePanel(); }},
+  {id:"cen", x:620, y:200, w:190, h:110, label:() => SETS[lang].p_center, act:recenter},
+  {id:"exit", x:820, y:200, w:184, h:110, label:() => "✕ " + SETS[lang].p_exit, act:() => exitVR()},
+  {id:"dm", x:20, y:330, w:190, h:110, label:() => SETS[lang].p_dm + " " + Math.round(S.depth * 100) + "%", act:() => { S.depth = Math.max(0, +(S.depth - 0.05).toFixed(2)); saveS(); }},
+  {id:"dp", x:220, y:330, w:190, h:110, label:() => SETS[lang].p_dp, act:() => { S.depth = Math.min(1, +(S.depth + 0.05).toFixed(2)); saveS(); }},
+  {id:"km", x:420, y:330, w:190, h:110, label:() => SETS[lang].p_km + " " + Math.round(S.dist * 100) + "%", act:() => { S.dist = Math.max(0, +(S.dist - 0.1).toFixed(2)); saveS(); }},
+  {id:"kp", x:620, y:330, w:190, h:110, label:() => SETS[lang].p_kp, act:() => { S.dist = Math.min(1.6, +(S.dist + 0.1).toFixed(2)); saveS(); }},
+  {id:"spd", x:820, y:330, w:184, h:110, label:() => SETS[lang].p_speed + " ×" + speedMul, act:() => { speedMul = SPEEDS_V[(SPEEDS_V.indexOf(speedMul) + 1) % 3]; }},
+];
+let gazeBtn = null, gazeT = 0, panelDirty = true, panelAcc = 0;
+function placePanel() {
+  const vp = VPS[vpIdx], f = new THREE.Vector3(-Math.sin(vp.yaw), 0, -Math.cos(vp.yaw));
+  vrPanel.position.set(vp.p[0] + f.x * 2.8, 0.55, vp.p[2] + f.z * 2.8); vrPanel.lookAt(vp.p[0], vp.p[1] - 0.2, vp.p[2]); panelDirty = true;
+}
+function drawPanel() {
+  const g = panelC.getContext("2d"), n = SETS[lang], tx = (document.getElementById("note").textContent || "").replace(/\s+/g, " ");
+  g.clearRect(0, 0, PCW, PCH); g.fillStyle = "rgba(19,27,38,.95)"; g.fillRect(0, 0, PCW, PCH); g.strokeStyle = "#2B4C86"; g.lineWidth = 6; g.strokeRect(3, 3, PCW - 6, PCH - 6);
+  g.fillStyle = "#E6EAF0"; g.font = "600 34px Inter, sans-serif"; g.fillText("Smart Factory Twin · " + T_().time + " " + Math.floor(t), 24, 50);
+  g.fillStyle = "#9CC1FF"; g.font = "500 22px Inter, sans-serif"; g.fillText(n.intro, 24, 86);
+  g.fillStyle = "#C9D3E0"; g.font = "500 24px Inter, sans-serif";
+  let line = "", y = 128; for (const w of tx.split(" ")) { if (g.measureText(line + w).width > PCW - 50) { g.fillText(line, 24, y); y += 30; line = ""; if (y > 160) break; } line += w + " "; } if (y <= 160) g.fillText(line, 24, y);
+  BTN.forEach((b) => { const on = gazeBtn === b; g.fillStyle = on ? "#3B82F6" : "#1B2636"; g.fillRect(b.x, b.y, b.w, b.h); g.strokeStyle = on ? "#9CC1FF" : "#2F3E55"; g.lineWidth = 3; g.strokeRect(b.x, b.y, b.w, b.h);
+    g.fillStyle = "#E6EAF0"; g.font = "600 25px Inter, sans-serif"; g.textAlign = "center"; const l = b.label(), parts = l.length > 17 ? l.split(" ") : [l];
+    if (parts.length === 1 || l.length <= 17) g.fillText(l, b.x + b.w / 2, b.y + b.h / 2 + 9); else { const mid = Math.ceil(parts.length / 2); g.fillText(parts.slice(0, mid).join(" "), b.x + b.w / 2, b.y + b.h / 2 - 6); g.fillText(parts.slice(mid).join(" "), b.x + b.w / 2, b.y + b.h / 2 + 26); }
+    g.textAlign = "left"; });
+  panelTex.needsUpdate = true; panelDirty = false;
+}
+function drawReticle(p) {
+  const g = retC.getContext("2d"); g.clearRect(0, 0, 128, 128);
+  g.beginPath(); g.arc(64, 64, 9, 0, 7); g.fillStyle = "#fff"; g.fill();
+  g.beginPath(); g.arc(64, 64, 34, 0, 7); g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 5; g.stroke();
+  if (p > 0) { g.beginPath(); g.arc(64, 64, 34, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); g.strokeStyle = "#3B82F6"; g.lineWidth = 9; g.stroke(); }
+  retTex.needsUpdate = true;
+}
+const gazeRay = new THREE.Raycaster(), ctr = new THREE.Vector2(0, 0); let lastRet = -1;
+function updateGaze(dt) {
+  gazeRay.setFromCamera(ctr, camera); const hit = gazeRay.intersectObject(vrPanel)[0]; let nb = null;
+  if (hit && hit.uv) { const x = hit.uv.x * PCW, y = (1 - hit.uv.y) * PCH; nb = BTN.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) || null; }
+  if (nb !== gazeBtn) { gazeBtn = nb; gazeT = 0; panelDirty = true; }
+  if (gazeBtn) { gazeT += dt; if (gazeT >= 1.0) { gazeBtn.act(); gazeT = -0.6; panelDirty = true; } }
+  const p = gazeBtn && gazeT > 0 ? Math.min(1, gazeT / 1.0) : 0; if (Math.abs(p - lastRet) > 0.02) { drawReticle(p); lastRet = p; }
+}
+function showRot() { const r = document.getElementById("rot"); document.getElementById("rott").textContent = SETS[lang].rot; r.style.display = vr && innerHeight > innerWidth ? "flex" : "none"; }
+addEventListener("resize", showRot); addEventListener("orientationchange", showRot);
+
+function renderVR(dt, time) {
+  const W = innerWidth, H_ = innerHeight, half = W / 2, vpr = Math.min(window.devicePixelRatio || 1, 2) * S.vrScale;
+  ensureEye(Math.max(64, Math.round(half * vpr)), Math.max(64, Math.round(H_ * vpr)));
+  camera.aspect = half / H_; camera.fov = S.vfov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+  vrPanel.visible = true; reticle.visible = true; updateGaze(dt);
+  panelAcc += dt; if (panelDirty || panelAcc > 0.25) { drawPanel(); panelAcc = 0; }
+  const base = camera.position.clone(), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), sep = S.depth * 0.6;
+  distMat.uniforms.k1.value = 0.44 * S.dist; distMat.uniforms.k2.value = 0.16 * S.dist; distMat.uniforms.aspect.value = half / H_;
+  renderer.setRenderTarget(null); renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H_); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.setClearColor(0x070b11, 1);
+  [-1, 1].forEach((sgn, k) => {
+    camera.position.copy(base).addScaledVector(right, sgn * sep / 2);
+    renderer.setRenderTarget(eyeRT.rt); renderer.render(scene, camera);
+    renderer.setRenderTarget(null); renderer.setScissorTest(true); renderer.setViewport(k * half, 0, half, H_); renderer.setScissor(k * half, 0, half, H_);
+    distMat.uniforms.tEye.value = eyeRT.rt.texture; distMat.uniforms.lens.value = (k === 0 ? 1 : -1) * S.lens; renderer.render(distScene, distCam);
+  });
+  renderer.setScissorTest(false); camera.position.copy(base);
+}
 async function enterVR() {
   try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== "granted") throw 0; } } catch (_) {}
   window.addEventListener("deviceorientation", onOrient, true);
-  vr = true; yaw0 = null; orient = null; document.body.classList.add("vr"); playing = true; syncPlay();
+  vr = true; yaw0 = null; orient = null; sensorSeen = false; sensorless = false; vpIdx = 0; look.yaw = 0; look.pitch = -0.1;
+  document.body.classList.add("vr"); closePanel(); document.getElementById("settings").style.display = "none"; document.getElementById("fps").style.display = "none";
+  playing = true; syncPlay(); placePanel(); drawPanel(); drawReticle(0); showRot();
   try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape"); } catch (_) {}
-  if (mode === "S") setMode("A");
+  try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch (_) {}
+  setTimeout(() => { if (vr && !sensorSeen) sensorless = true; }, 1500);
 }
-function exitVR() { vr = false; document.body.classList.remove("vr"); window.removeEventListener("deviceorientation", onOrient, true); try { document.exitFullscreen && document.fullscreenElement && document.exitFullscreen(); } catch (_) {} }
+function exitVR() {
+  vr = false; document.body.classList.remove("vr"); window.removeEventListener("deviceorientation", onOrient, true); vrPanel.visible = false; reticle.visible = false;
+  camera.quaternion.identity(); document.getElementById("rot").style.display = "none";
+  try { if (wakeLock) { wakeLock.release(); wakeLock = null; } if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (_) {}
+  renderer.setScissorTest(false); renderer.setRenderTarget(null); renderer.setViewport(0, 0, innerWidth, innerHeight); document.getElementById("fps").style.display = S.fps ? "block" : "none";
+}
 document.getElementById("vrexit").onclick = exitVR;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && vr) exitVR(); });
+
+// πλήρης οθόνη
+const fsBtn = document.getElementById("fs"), FSE = document.documentElement;
+const canFS = !!(FSE.requestFullscreen || FSE.webkitRequestFullscreen);
+if (!canFS) fsBtn.style.display = "none";
+fsBtn.onclick = () => { try { if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else (FSE.requestFullscreen || FSE.webkitRequestFullscreen).call(FSE); } catch (_) {} };
+document.addEventListener("fullscreenchange", () => { fsBtn.classList.toggle("on", !!document.fullscreenElement); resize(); });
+
+// ρυθμίσεις γραφικών
+const gear = document.getElementById("gear"), setEl = document.getElementById("settings");
+gear.onclick = () => { setEl.style.display = setEl.style.display === "block" ? "none" : "block"; gear.classList.toggle("on", setEl.style.display === "block"); };
+function setPreset(name) { if (name !== "custom") S.preset = name; applySettings(); }
+function toggleSet(k) { if (S.preset !== "custom") { Object.assign(S, G); S.preset = "custom"; } S[k] = !S[k]; applySettings(); }
+function buildSettings() {
+  const n = SETS[lang], c = G, tg = (k) => `<button data-t="${k}" class="${c[k] ? "on" : ""}">${n[k]}</button>`;
+  const rng = (k, mn, mx, st, lbl, fmtv, live) => `<label><span>${lbl}</span><input type="range" data-r="${k}" min="${mn}" max="${mx}" step="${st}" value="${S[k]}"><span class="v">${fmtv(S[k])}</span></label>`;
+  setEl.innerHTML = `<h3>${n.title}</h3><h4>${n.preset}</h4><div class="g">` +
+    ["auto", "low", "medium", "high", "ultra"].map((p) => `<button data-p="${p}" class="${S.preset === p ? "on" : ""}">${n[p]}${p === "auto" ? " (" + n[autoLevel] + ")" : ""}</button>`).join("") +
+    `</div><div class="g" style="margin-top:8px">${tg("shadows")}${tg("post")}${tg("bloom")}${tg("env")}${tg("particles")}${tg("shafts")}<button data-t="fps" class="${S.fps ? "on" : ""}">${n.fps}</button></div>` +
+    `<h4>${n.msaa}</h4><div class="g">${[0, 2, 4].map((m) => `<button data-m="${m}" class="${c.msaa === m ? "on" : ""}">${m ? m + "×" : n.off}</button>`).join("")}</div>` +
+    `<label><span>${n.scale}</span><input type="range" data-s="scale" min="0.5" max="1.5" step="0.05" value="${c.scale}"><span class="v">${Math.round(c.scale * 100)}%</span></label>` +
+    `<h4>${n.vrh}</h4>` + rng("depth", 0, 1, 0.05, n.depth, (v) => Math.round(v * 100) + "%") + rng("dist", 0, 1.6, 0.05, n.dist, (v) => Math.round(v * 100) + "%") +
+    rng("lens", -0.1, 0.1, 0.005, n.lens, (v) => (v * 100).toFixed(1)) + rng("vfov", 60, 110, 1, n.vfov, (v) => v + "°") + rng("vrScale", 0.5, 1, 0.05, n.vrres, (v) => Math.round(v * 100) + "%") +
+    `<div class="sub" style="margin-top:10px">${n.hint}</div>`;
+  setEl.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => { S.preset = b.dataset.p; if (S.preset === "auto") autoLevel = MOBILE ? "medium" : "high"; applySettings(); });
+  setEl.querySelectorAll("[data-t]").forEach((b) => b.onclick = () => { if (b.dataset.t === "fps") { S.fps = !S.fps; saveS(); applySettings(); } else toggleSet(b.dataset.t); });
+  setEl.querySelectorAll("[data-m]").forEach((b) => b.onclick = () => { if (S.preset !== "custom") { Object.assign(S, G); S.preset = "custom"; } S.msaa = +b.dataset.m; applySettings(); });
+  setEl.querySelectorAll("[data-s]").forEach((i) => i.onchange = () => { if (S.preset !== "custom") { Object.assign(S, G); S.preset = "custom"; } S.scale = +i.value; applySettings(); });
+  setEl.querySelectorAll("[data-r]").forEach((i) => i.oninput = () => { S[i.dataset.r] = +i.value; i.nextElementSibling.textContent = i.dataset.r === "lens" ? (S.lens * 100).toFixed(1) : i.dataset.r === "vfov" ? S.vfov + "°" : Math.round(S[i.dataset.r] * 100) + "%"; saveS(); });
+}
 
 // ---------- κύκλος ζωής ----------
-function resize() { renderer.setSize(innerWidth, innerHeight, false); if (composer) composer.setSize(innerWidth, innerHeight); }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); if (composer) composer.setSize(innerWidth, innerHeight); showRot(); }
 addEventListener("resize", resize);
-const clock = new THREE.Clock(); let acc = 0;
+const clock = new THREE.Clock(); let acc = 0, fpsN = 0, fpsT = 0, downgrades = 0;
 function render() {
   const dt = Math.min(0.05, clock.getDelta()), time = clock.elapsedTime;
   if (playing) { t += dt * 2.0 * speedMul; if (t >= D.H) { t = D.H; playing = false; syncPlay(); } tl.value = t; }
@@ -565,31 +757,26 @@ function render() {
   { const a = dustG.attributes.position, ar = a.array; for (let k = 0; k < DUST_N; k++) { ar[k*3+1] += dt * (0.05 + (k % 7) * 0.012); ar[k*3] += Math.sin(time * 0.2 + k) * dt * 0.05; if (ar[k*3+1] > 7) ar[k*3+1] = 0; } a.needsUpdate = true; }
   acc += dt; if (acc > 0.1) { acc = 0; hud(); }
   applyCamera();
-  const W = innerWidth, H_ = innerHeight, dpr = renderer.getPixelRatio();
-  renderer.setScissorTest(false); renderer.clear();
-  if (!vr) { camera.aspect = W / H_; camera.fov = W / H_ < 1 ? 58 : 50; camera.updateProjectionMatrix();
-    if (composer) { grade.uniforms.time.value = (time * 7) % 10; composer.render(); } else { renderer.setViewport(0, 0, W, H_); renderer.render(scene, camera); } }
-  else {
-    const half = W / 2, base = camera.position.clone(), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-    camera.aspect = half / H_; camera.updateProjectionMatrix(); renderer.setScissorTest(true);
-    [-1, 1].forEach((s, k) => {
-      camera.position.copy(base).addScaledVector(right, s * 0.18);
-      renderer.setViewport(k * half, 0, half, H_); renderer.setScissor(k * half, 0, half, H_); renderer.render(scene, camera);
-    });
-    camera.position.copy(base);
-  }
+  fpsN++; fpsT += dt;
+  if (fpsT >= 2) { const f = fpsN / fpsT; fpsN = 0; fpsT = 0; const fe = document.getElementById("fps"); if (S.fps) fe.textContent = f.toFixed(0) + " FPS";
+    if (S.preset === "auto" && !vr && f < 24 && downgrades < 2 && autoLevel !== "low") { autoLevel = autoLevel === "ultra" ? "high" : autoLevel === "high" ? "medium" : "low"; downgrades++; applySettings(); } }
+  if (vr) { renderVR(dt, time); requestAnimationFrame(render); return; }
+  const W = innerWidth, H_ = innerHeight;
+  renderer.setScissorTest(false); renderer.setRenderTarget(null); renderer.clear();
+  camera.aspect = W / H_; camera.fov = W / H_ < 1 ? 58 : 50; camera.updateProjectionMatrix();
+  if (composer) { grade.uniforms.time.value = (time * 7) % 10; composer.render(); } else { renderer.setViewport(0, 0, W, H_); renderer.render(scene, camera); }
   requestAnimationFrame(render);
 }
 
 fetch("data.json").then((r) => r.json()).then((d) => {
-  D = d; initComposer(); resize(); renderer.autoClear = true;
+  D = d; G = effective(); initComposer(); resize(); renderer.autoClear = true;
   tl.min = 150; tl.max = D.H;
   const qm = Q.get("mode"); mode = ["A", "B", "C", "S"].includes(qm) ? qm : "A";
   if (Q.get("t")) t = parseFloat(Q.get("t")); else t = 185;
   tl.value = t; if (Q.get("play") === "0") playing = false; syncPlay();
-  setMode(mode); buildUI(); hud();
+  setMode(mode); buildUI(); hud(); applySettings();
   if (Q.get("tour") === "1") { tour = true; syncTour(); }
-  if (Q.get("vr") === "1") { vr = true; document.body.classList.add("vr"); }
+  if (Q.get("vr") === "1") enterVR();
   if (Q.get("th")) cam.th = parseFloat(Q.get("th"));
   document.getElementById("load").style.display = "none"; window.__ready = true;
   render();

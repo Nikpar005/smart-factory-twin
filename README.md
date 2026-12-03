@@ -22,12 +22,20 @@ cd src
 python baseline.py        # random forest baseline + γραφήματα στο reports/figures
 ```
 
+## Εκτέλεση στο Google Colab
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/01_baseline_rul.ipynb)
+
+Το notebook `notebooks/01_baseline_rul.ipynb` κάνει βήμα-βήμα το baseline: φόρτωση δεδομένων,
+υπολογισμός RUL, επιλογή αισθητήρων, εκπαίδευση και δοκιμή.
+
 ## Δομή
 
 ```
 data/raw/        αρχεία C-MAPSS
 src/data.py      φόρτωση, υπολογισμός RUL (cap 125), επιλογή αισθητήρων
 src/baseline.py  random forest baseline, RMSE και NASA score
+notebooks/       notebook για Colab με εξηγήσεις βήμα-βήμα
 reports/figures/ γραφήματα για την αναφορά
 ```
 

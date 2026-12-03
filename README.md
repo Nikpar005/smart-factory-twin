@@ -22,6 +22,7 @@ NASA C-MAPSS, υποσύνολο **FD001** (100 προσομοιωμένοι κ�
 | `01_baseline_rul.ipynb` | Εκτίμηση RUL με random forest (baseline) | [Άνοιγμα](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/01_baseline_rul.ipynb) |
 | `02_line_simulation.ipynb` | Προσομοίωση γραμμής 4 σταθμών, σημείο συμφόρησης, σενάρια | [Άνοιγμα](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/02_line_simulation.ipynb) |
 | `03_maintenance_strategies.ipynb` | Ενοποίηση RUL και προσομοίωσης, σύγκριση στρατηγικών συντήρησης | [Άνοιγμα](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/03_maintenance_strategies.ipynb) |
+| `04_lstm_rul.ipynb` | Εκτίμηση RUL με LSTM (PyTorch), σύγκριση με random forest και επίδραση στο κόστος | [Άνοιγμα](https://colab.research.google.com/github/Nikpar005/smart-factory-twin/blob/main/notebooks/04_lstm_rul.ipynb) |
 
 ## Εκτέλεση τοπικά
 
@@ -47,7 +48,7 @@ reports/figures/ γραφήματα για την αναφορά
 - [x] Baseline random forest
 - [x] Προσομοίωση γραμμής (SimPy)
 - [x] Απόφαση συντήρησης και σύγκριση στρατηγικών
-- [ ] LSTM / 1D-CNN
+- [x] LSTM
 - [ ] SHAP
 - [ ] Dashboard (Streamlit)
 - [ ] Αναφορά και παρουσίαση
@@ -58,6 +59,7 @@ reports/figures/ γραφήματα για την αναφορά
 | Μοντέλο RUL | RMSE (test) | NASA score |
 | --- | --- | --- |
 | Random forest (baseline) | 17,0 | 808 |
+| LSTM (σύνολο 5 δικτύων) | 13,0 | 301 |
 
 | Στρατηγική συντήρησης | Κόστος (€ ανά ώρα λειτουργίας) | Μείωση σε σχέση με τη συντήρηση μετά τη βλάβη |
 | --- | --- | --- |
@@ -65,5 +67,7 @@ reports/figures/ γραφήματα για την αναφορά
 | Προληπτική (K = 120 ώρες) | 8,5 | 84% |
 | Προβλεπτική (θ = 11 κύκλοι) | 5,1 | 90% |
 | Ιδανική (άνω όριο) | 5,0 | 91% |
+
+Με το LSTM το κόστος της προβλεπτικής στρατηγικής παραμένει περίπου 5,2 €/ώρα (notebook 04): η καλύτερη ακρίβεια δεν αλλάζει το οικονομικό αποτέλεσμα.
 
 Τα κόστη προκύπτουν από παραδοχές (βλ. notebook 03, ενότητα 2).

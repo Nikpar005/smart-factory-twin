@@ -17,15 +17,16 @@ from sklearn.ensemble import RandomForestRegressor
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from data import RUL_CAP, load_test, load_train, useful_features  # noqa: E402
-from line_sim import STATIONS, extra_all_stations  # noqa: E402
+from line_sim import STATIONS, extra_all_stations, simulate_line  # noqa: E402
 
 st.set_page_config(page_title="Smart Factory Twin", page_icon="🏭", layout="wide")
 
 DEFAULT_SENSORS = ["s11", "s4", "s12", "s7", "s9"]
 WARN_MARGIN = 20  # η προειδοποίηση ξεκινά WARN_MARGIN κύκλους πάνω από το κατώφλι θ
-COLORS = {"alarm": "#dc2626", "warn": "#f59e0b", "ok": "#16a34a"}
-LEVEL_RANK = {"alarm": 0, "warn": 1, "ok": 2}
-LEVEL_LABEL = {"alarm": "Συναγερμός", "warn": "Προειδοποίηση", "ok": "Κανονικά"}
+COLORS = {"alarm": "#dc2626", "warn": "#f59e0b", "ok": "#16a34a", "maint": "#2563eb"}
+LEVEL_RANK = {"alarm": 0, "warn": 1, "ok": 2, "maint": 3}
+LEVEL_LABEL = {"alarm": "Συναγερμός", "warn": "Προειδοποίηση", "ok": "Κανονικά", "maint": "Σε συντήρηση"}
+RECENT_H = 10  # παράθυρο (ώρες) για τα στατιστικά ροής της γραμμής
 # Στόχος για την πραγματική RUL στον τελευταίο κύκλο κάθε σταθμού (ώστε το demo να έχει διαφορετικές καταστάσεις)
 DEFAULT_TARGETS = {"Κοπή": 30, "Συναρμολόγηση": 7, "Έλεγχος": 65, "Συσκευασία": 120}
 
@@ -92,6 +93,34 @@ def line_impact(downtime_h):
     return {k: v[0] for k, v in extra_all_stations(downtime_h).items()}
 
 
+def _aggregate(runs, horizon):
+    wip = np.mean([r["wip"] for r in runs], axis=0)
+    queues = {s: np.mean([r["queues"][s] for r in runs], axis=0) for s in STATIONS}
+    fin = np.concatenate([r["finish_t"] for r in runs])
+    flow = np.concatenate([r["flow"] for r in runs])
+    flow_recent = np.full(horizon + 1, np.nan)
+    done_recent = np.zeros(horizon + 1)
+    for h in range(horizon + 1):
+        m = (fin > h - RECENT_H) & (fin <= h)
+        if m.any():
+            flow_recent[h] = flow[m].mean()
+        done_recent[h] = m.sum() / len(runs) / RECENT_H
+    return dict(wip=wip, queues=queues, flow_recent=flow_recent, done_recent=done_recent)
+
+
+@st.cache_data(show_spinner="Προσομοίωση της γραμμής...")
+def line_trajectory(orders, horizon):
+    """Η γραμμή με τις εντολές συντήρησης που έχουν δοθεί (μέσος όρος 3 τυχαίων σειρών)."""
+    events = [(s, t0, d) for s, t0, d in orders]
+    return _aggregate([simulate_line(events, horizon, seed=k) for k in range(3)], horizon)
+
+
+@st.cache_data(show_spinner=False)
+def baseline_trajectory(horizon):
+    """Η ίδια γραμμή χωρίς καμία στάση (αναφορά, ίδιοι τυχαίοι αριθμοί)."""
+    return _aggregate([simulate_line([], horizon, seed=k) for k in range(3)], horizon)
+
+
 test, rul_final, features, model, explainer, lo, hi = load_model()
 
 # ---------------- Πλευρική στήλη ----------------
@@ -135,8 +164,11 @@ sig = tuple(assign[s] for s in STATIONS)
 if "T" not in st.session_state or st.session_state.get("sig") != sig:
     st.session_state.T = min(int(st.query_params.get("cycle", 30)), Tmax)
     st.session_state.sig = sig
+    st.session_state.orders = []
     st.session_state.play = False
     st.session_state.pop("advance", None)
+if "orders" not in st.session_state:
+    st.session_state.orders = []
 if "focus" not in st.session_state:
     qf = st.query_params.get("focus", "Συναρμολόγηση")
     st.session_state.focus = qf if qf in STATIONS else "Συναρμολόγηση"
@@ -151,13 +183,25 @@ cfg = dict(assign=assign, engs=engs, last=last, Tmax=Tmax, theta=theta, cost_m=c
            repair_maint=repair_maint, repair_fail=repair_fail, delay_cost=delay_cost)
 
 
-def station_state(s, T, cfg):
-    """Κατάσταση σταθμού s τη χρονική στιγμή T. Οι μηχανές ευθυγραμμίζονται ώστε να τελειώνουν μαζί."""
+def station_state(s, T, cfg, orders):
+    """Κατάσταση σταθμού s τη χρονική στιγμή T. Οι μηχανές ευθυγραμμίζονται ώστε να τελειώνουν μαζί.
+    Μετά από εντολή εργασίας ο σταθμός σταματά για τη διάρκεια της συντήρησης και η μηχανή ξαναρχίζει από την αρχή."""
     eng, n = cfg["engs"][s], cfg["last"][s]
-    c = int(np.clip(T - (cfg["Tmax"] - n), 1, n))
+    shift = cfg["Tmax"] - n
+    mine = [(t0, d) for (st_, t0, d) in orders if st_ == s and t0 <= T]
+    maint, restart = False, None
+    if mine:
+        t0, d = max(mine)
+        if T < t0 + d:
+            maint, c = True, int(np.clip(t0 - shift, 1, n))  # η μηχανή έχει σταματήσει: δείχνει την τελευταία εκτίμηση
+        else:
+            restart = t0 + d
+            c = int(np.clip(T - restart + 1, 1, n))
+    else:
+        c = int(np.clip(T - shift, 1, n))
     est = float(eng["pred_smooth"].iloc[c - 1])
     true = min(int(rul_final[cfg["assign"][s]]) + (n - c), RUL_CAP)
-    level = "alarm" if est <= cfg["theta"] else "warn" if est <= cfg["theta"] + WARN_MARGIN else "ok"
+    level = "maint" if maint else "alarm" if est <= cfg["theta"] else "warn" if est <= cfg["theta"] + WARN_MARGIN else "ok"
     return dict(station=s, unit=cfg["assign"][s], cycle=c, est=est, true=true, level=level, eng=eng, n=n)
 
 
@@ -188,10 +232,12 @@ def live_view(cfg):
     speed = c3.select_slider("Ταχύτητα", options=["αργά", "κανονικά", "γρήγορα"], value="κανονικά")
 
     T = st.session_state.T
-    states = {s: station_state(s, T, cfg) for s in STATIONS}
+    orders = st.session_state.orders
+    states = {s: station_state(s, T, cfg, orders) for s in STATIONS}
     ranking = priority_table(states, cfg)
     n_alarm = sum(r["st"]["level"] == "alarm" for r in ranking)
     n_warn = sum(r["st"]["level"] == "warn" for r in ranking)
+    in_maint = [r["s"] for r in ranking if r["st"]["level"] == "maint"]
 
     focus = st.radio("Σταθμός εστίασης (τα νούμερα παρακάτω και οι καρτέλες «Σταθμός εστίασης» και «Γιατί»)", STATIONS, key="focus", horizontal=True)
     fs = states[focus]
@@ -205,6 +251,8 @@ def live_view(cfg):
     k5.metric("Συναγερμοί / προειδοπ.", f"{n_alarm} / {n_warn}")
 
     first = ranking[0]
+    if in_maint:
+        st.info(f"Σε συντήρηση τώρα: {', '.join(in_maint)}. Η γραμμή δέχεται την επίπτωση της στάσης (δες την καρτέλα «HMI γραμμής»).")
     if n_alarm:
         names = ", ".join(r["s"] for r in ranking if r["st"]["level"] == "alarm")
         st.error(f"**Σύσταση: προγραμματισμένη συντήρηση τώρα: {names}.** Πρώτα ο σταθμός **{first['s']}**: "
@@ -230,8 +278,8 @@ def live_view(cfg):
                           line=dict(color="#111827" if s == focus else COLORS[sd["level"]], width=5 if s == focus else 1),
                           layer="below")
             sch.add_annotation(x=x0 + 85, y=100, text=f"<b>{s}</b>", showarrow=False, font=dict(color="white", size=16))
-            sch.add_annotation(x=x0 + 85, y=76, text=f"RUL {sd['est']:.0f} κύκλοι", showarrow=False,
-                               font=dict(color="white", size=14))
+            sch.add_annotation(x=x0 + 85, y=76, text="σε συντήρηση" if sd["level"] == "maint" else f"RUL {sd['est']:.0f} κύκλοι",
+                               showarrow=False, font=dict(color="white", size=14))
             sch.add_annotation(x=x0 + 85, y=52, text=f"κινητήρας {sd['unit']} · {LEVEL_LABEL[sd['level']]}",
                                showarrow=False, font=dict(color="white", size=11))
             if i < 3:
@@ -258,6 +306,36 @@ def live_view(cfg):
                        "threshold": {"line": {"color": "#dc2626", "width": 4}, "value": theta}}))
         fig.update_layout(height=230, margin=dict(t=50, b=10, l=20, r=20))
         st.plotly_chart(fig, width="stretch")
+
+        traj = line_trajectory(tuple(orders), Tmax)
+        base_t = baseline_trajectory(Tmax)
+        st.markdown("**Η γραμμή τώρα** (προσομοίωση SimPy με τις εντολές συντήρησης που έχεις δώσει, σε σύγκριση "
+                    "με γραμμή χωρίς στάσεις)")
+        q_now = {s_: traj["queues"][s_][T] for s_ in STATIONS}
+        worst = max(q_now, key=q_now.get)
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Προϊόντα στη γραμμή", f"{traj['wip'][T]:.0f}", f"{traj['wip'][T] - base_t['wip'][T]:+.0f} σε σχέση με χωρίς στάση",
+                  delta_color="inverse")
+        fr, fb = traj["flow_recent"][T], base_t["flow_recent"][T]
+        m2.metric(f"Μέσος χρόνος στη γραμμή ({RECENT_H} ώρες)", "—" if np.isnan(fr) else f"{fr * 60:.0f} λεπτά",
+                  None if (np.isnan(fr) or np.isnan(fb)) else f"{(fr - fb) * 60:+.0f} λεπτά", delta_color="inverse")
+        m3.metric(f"Παραγωγή ({RECENT_H} ώρες)", f"{traj['done_recent'][T]:.1f} /ώρα",
+                  f"{traj['done_recent'][T] - base_t['done_recent'][T]:+.1f}")
+        m4.metric("Μεγαλύτερη ουρά", f"{q_now[worst]:.0f} προϊόντα", worst, delta_color="off")
+        hrs = np.arange(0, T + 1)
+        figw = go.Figure()
+        figw.add_trace(go.Scatter(x=hrs, y=base_t["wip"][:T + 1], name="Χωρίς στάσεις", line=dict(color="#9ca3af")))
+        figw.add_trace(go.Scatter(x=hrs, y=traj["wip"][:T + 1], name="Με τις εντολές σου", line=dict(color="#2563eb", width=3)))
+        for s_, t0, d in orders:
+            if t0 <= T:
+                figw.add_vrect(x0=t0, x1=t0 + d, fillcolor="#2563eb", opacity=0.15, line_width=0, annotation_text=s_,
+                               annotation_position="top left")
+        figw.update_layout(title="Προϊόντα που βρίσκονται στη γραμμή (ουρά) ανά ώρα", xaxis_title="Ώρα λειτουργίας",
+                           yaxis_title="Προϊόντα στη γραμμή", xaxis_range=[0, Tmax], height=300, margin=dict(t=50, b=30),
+                           legend=dict(orientation="h", y=-0.25))
+        st.plotly_chart(figw, width="stretch")
+        if not orders:
+            st.caption("Δώσε μια εντολή συντήρησης στην καρτέλα «Προτεραιότητα και σενάρια» για να δεις την επίπτωσή της εδώ.")
 
         st.markdown("**Συναγερμοί**")
         shown = False
@@ -332,16 +410,21 @@ def live_view(cfg):
         } for i, r in enumerate(ranking)])
         st.dataframe(df, hide_index=True, width="stretch")
 
-        st.markdown("**Εντολές εργασίας** (προσομοίωση, δεν αποστέλλονται πουθενά)")
-        cols = st.columns(4)
-        for col, s in zip(cols, STATIONS):
-            sd = states[s]
-            wo = f"wo_{s}_{sd['unit']}"
-            if col.button(f"Εντολή: {s}", key=f"btn_{wo}", disabled=(sd["level"] == "ok")):
-                st.session_state[wo] = T
+        st.markdown("**Εντολές εργασίας.** Η εντολή σταματά τον σταθμό για τη διάρκεια της συντήρησης, η γραμμή παίρνει "
+                    "την επίπτωση και η μηχανή ξαναρχίζει σαν καινούργια. Η εντολή δεν αποστέλλεται πουθενά, είναι προσομοίωση.")
+        cols = st.columns(5)
+        for col, s_ in zip(cols[:4], STATIONS):
+            sd = states[s_]
+            if col.button(f"Εντολή: {s_}", key=f"btn_wo_{s_}", disabled=(sd["level"] in ("ok", "maint"))):
+                st.session_state.orders = list(orders) + [(s_, T, cfg["down_maint"])]
                 st.rerun(scope="fragment")
-            if wo in st.session_state:
-                col.info(f"Δημιουργήθηκε στον χρόνο {st.session_state[wo]}")
+            if sd["level"] == "maint":
+                col.info("Σε συντήρηση")
+        if cols[4].button("Επαναφορά εντολών", key="btn_reset_orders", disabled=not orders):
+            st.session_state.orders = []
+            st.rerun(scope="fragment")
+        if orders:
+            st.caption("Εντολές: " + "; ".join(f"{s_} στον χρόνο {t0} ({d} ώρες)" for s_, t0, d in orders))
         st.caption("Τα κουμπιά ενεργοποιούνται μόνο όταν ο σταθμός έχει προειδοποίηση ή συναγερμό. Σε πραγματικό "
                    "εργοστάσιο η εντολή θα έφευγε προς το σύστημα συντήρησης (CMMS).")
 
@@ -406,8 +489,10 @@ def live_view(cfg):
 | Μοντέλο διεργασίας | Προσομοίωση SimPy της γραμμής 4 σταθμών (notebooks 02 και 03) |
 | Απόφαση | Συντήρηση όταν η εκτίμηση πέσει κάτω από το θ, σειρά ανά κόστος βλάβης (notebook 03) |
 | Εξήγηση | Τιμές SHAP (notebook 05) |
+| Επιστροφή της απόφασης | Η εντολή εργασίας σταματά τον σταθμό στην προσομοίωση, η γραμμή παίρνει την επίπτωση και η μηχανή ξαναρχίζει |
 
 **Περιορισμοί.**
+- Η επιστροφή της απόφασης γίνεται **μέσα στην προσομοίωση**: δεν υπάρχει φυσικό σύστημα να δεχτεί την εντολή.
 - Δεν υπάρχει πραγματική γραμμή. Τα δεδομένα NASA C-MAPSS είναι προσομοίωση κινητήρων και **κάθε σταθμός παίρνει έναν
   κινητήρα ως αντιπρόσωπο της μηχανής του**: είναι παραδοχή μοντελοποίησης. Η «ζωντανή» ροή είναι αναπαραγωγή.
   Η απόφαση δεν επιστρέφει σε φυσικό σύστημα.

@@ -60,8 +60,8 @@ body.vr #wi,body.vr #cap,body.vr #demox{display:none!important}
 #walkhint{position:fixed;left:50%;transform:translateX(-50%);bottom:178px;z-index:7;display:none;padding:8px 14px;font-size:12.5px;text-align:center;max-width:min(560px,92vw);pointer-events:none}
 #walkx{position:fixed;left:50%;transform:translateX(-50%);top:14px;z-index:9;display:none}
 body.walk #walkx{display:block}
-#hand{position:fixed;right:10px;bottom:92px;width:250px;z-index:8;padding:8px;display:none}
-#hand .hv{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:6px;overflow:hidden}
+#hand{position:fixed;right:10px;bottom:92px;width:210px;z-index:8;padding:8px;display:none}
+#hand .hv{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;overflow:hidden}
 #hand video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 #hand canvas{position:absolute;inset:0;width:100%;height:100%}
 #hg{font:700 15px Inter,sans-serif;margin-top:6px}#hl{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.5}
@@ -164,8 +164,8 @@ const PRESETS = {
   medium:{shadows:true,  post:true,  bloom:false, msaa:2, env:true,  particles:true,  shafts:false, scale:1,    shadowRes:1024},
   high:  {shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:1,    shadowRes:2048},
   ultra: {shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:1.5,  shadowRes:4096}};
-let S = Object.assign({preset:LOW ? "low" : "auto", fps:false, vrScale:0.9, depth:0.45, dist:1.0, lens:0, vfov:85}, PRESETS[MOBILE ? "medium" : "high"]);
-try { const sv = JSON.parse(localStorage.getItem("sft3d") || "null"); if (sv && !LOW) Object.assign(S, sv); } catch (e) {}
+let S = Object.assign({preset:LOW ? "low" : "auto", fps:false, vrScale:0.9, depth:0.22, dist:0.8, lens:0, vfov:72, vrv:2}, PRESETS[MOBILE ? "medium" : "high"]);
+try { const sv = JSON.parse(localStorage.getItem("sft3d") || "null"); if (sv && !LOW) { if (sv.vrv !== 2) { delete sv.depth; delete sv.dist; delete sv.vfov; delete sv.vrScale; } Object.assign(S, sv); } } catch (e) {}
 let autoLevel = MOBILE ? "medium" : "high", G = null, envTex = null;
 const saveS = () => { try { localStorage.setItem("sft3d", JSON.stringify(S)); } catch (e) {} };
 const effective = () => S.preset === "auto" ? Object.assign({}, S, PRESETS[autoLevel]) : (S.preset === "custom" ? S : Object.assign({}, S, PRESETS[S.preset]));
@@ -293,8 +293,8 @@ async function loadModels() { try { const r = await fetch("models/manifest.json"
 const box = (w,h,d,m,x=0,y=0,z=0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m); o.position.set(x,y,z); return o; };
 
 function label(w, h) {
-  const c = document.createElement("canvas"); c.width = 512; c.height = Math.round(512*h/w);
-  const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
+  const K = 2, c = document.createElement("canvas"); c.K = K; c.width = 512*K; c.height = Math.round(512*h/w)*K;
+  const tex = new THREE.CanvasTexture(c); tex.anisotropy = 8;
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthTest:false}));
   spr.scale.set(w, h, 1); spr.renderOrder = 10; spr.userData.canvas = c; spr.userData.tex = tex; return spr;
 }
@@ -480,7 +480,7 @@ function makeHub(grp) {
   g.add(new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 12), new THREE.MeshBasicMaterial({color:0x9ff1ff})));
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.02, 8, 48), new THREE.MeshBasicMaterial({color:0x3B82F6})); ring.rotation.x = Math.PI / 2.4; g.add(ring);
   const gl = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:0x22D3EE, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, opacity:0.8})); gl.scale.set(3.2, 3.2, 1); g.add(gl);
-  const lb = label(2.8, 0.5), c = lb.userData.canvas, x = c.getContext("2d"); x.fillStyle = "#9ff1ff"; x.font = "700 54px Inter, sans-serif"; x.textAlign = "center"; x.fillText("DIGITAL TWIN", c.width / 2, c.height * 0.74); lb.userData.tex.needsUpdate = true; lb.position.y = 1.15; g.add(lb);
+  const lb = label(2.8, 0.5), c = lb.userData.canvas, x = c.getContext("2d"); x.setTransform(c.K, 0, 0, c.K, 0, 0); x.fillStyle = "#9ff1ff"; x.font = "700 54px Inter, sans-serif"; x.textAlign = "center"; x.fillText("DIGITAL TWIN", c.width / c.K / 2, c.height / c.K * 0.74); lb.userData.tex.needsUpdate = true; lb.position.y = 1.15; g.add(lb);
   const NS = 14, NC = 8, N = 4 * (NS + NC), pos = new Float32Array(N * 3), col = new Float32Array(N * 3), pg = new THREE.BufferGeometry();
   pg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); pg.setAttribute("color", new THREE.BufferAttribute(col, 3));
   const pts = new THREE.Points(pg, new THREE.PointsMaterial({map:GLOW, size:0.6, vertexColors:true, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false})); pts.frustumCulled = false; grp.add(pts);
@@ -508,7 +508,7 @@ function shapRows(w, i, tt, level) {
 }
 function drawShap(m, rows) {
   const key = rows.map((r) => r.join()).join("|") + lang; if (key === m.shpKey) return; m.shpKey = key;
-  const c = m.shp.userData.canvas, g = c.getContext("2d"), W = c.width, H = c.height; g.clearRect(0, 0, W, H);
+  const c = m.shp.userData.canvas, g = c.getContext("2d"), W = c.width / c.K, H = c.height / c.K; g.setTransform(c.K, 0, 0, c.K, 0, 0); g.clearRect(0, 0, W, H);
   g.fillStyle = "rgba(19,27,38,.93)"; g.strokeStyle = "#8a5a00"; g.lineWidth = 3; g.beginPath(); g.roundRect ? g.roundRect(3, 3, W - 6, H - 6, 12) : g.rect(3, 3, W - 6, H - 6); g.fill(); g.stroke();
   g.fillStyle = "#E6EAF0"; g.font = "700 24px Inter, sans-serif"; g.fillText(lang === "el" ? "Γιατί φθείρεται; (SHAP)" : "Why is it wearing out? (SHAP)", 16, 34);
   const mx = Math.max(...rows.map((r) => Math.abs(r[2])), 1), cx = 300;
@@ -566,7 +566,7 @@ function setMode(m) {
 function drawLabel(m, st, est, unit) {
   const key = st + "|" + Math.round(est) + "|" + lang;
   if (key === m.lastKey) return; m.lastKey = key;
-  const c = m.lab.userData.canvas, g = c.getContext("2d"), w = c.width, h = c.height;
+  const c = m.lab.userData.canvas, g = c.getContext("2d"), w = c.width / c.K, h = c.height / c.K; g.setTransform(c.K, 0, 0, c.K, 0, 0);
   g.clearRect(0, 0, w, h);
   g.fillStyle = "rgba(19,27,38,.92)"; g.strokeStyle = "#243041"; g.lineWidth = 3;
   g.beginPath(); g.roundRect ? g.roundRect(4, 4, w-8, h-8, 14) : g.rect(4, 4, w-8, h-8); g.fill(); g.stroke();
@@ -587,11 +587,11 @@ function drawLabel(m, st, est, unit) {
 }
 function drawTitle(w, text) {
   const key = text; if (w.titleKey === key) return; w.titleKey = key;
-  const c = w.title.userData.canvas, g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height);
-  g.fillStyle = "rgba(16,34,63,.9)"; g.strokeStyle = "#2B4C86"; g.lineWidth = 3; g.fillRect(4, 4, c.width-8, c.height-8); g.strokeRect(4, 4, c.width-8, c.height-8);
+  const c = w.title.userData.canvas, g = c.getContext("2d"), cw = c.width / c.K, ch = c.height / c.K; g.setTransform(c.K, 0, 0, c.K, 0, 0); g.clearRect(0, 0, cw, ch);
+  g.fillStyle = "rgba(16,34,63,.9)"; g.strokeStyle = "#2B4C86"; g.lineWidth = 3; g.fillRect(4, 4, cw-8, ch-8); g.strokeRect(4, 4, cw-8, ch-8);
   g.fillStyle = "#9CC1FF"; let fs = 40; g.font = "600 " + fs + "px Inter, sans-serif";
-  while (g.measureText(text).width > c.width - 40 && fs > 18) { fs -= 2; g.font = "600 " + fs + "px Inter, sans-serif"; }
-  g.textAlign = "center"; g.fillText(text, c.width/2, c.height/2 + fs/3); g.textAlign = "left";
+  while (g.measureText(text).width > cw - 40 && fs > 18) { fs -= 2; g.font = "600 " + fs + "px Inter, sans-serif"; }
+  g.textAlign = "center"; g.fillText(text, cw/2, ch/2 + fs/3); g.textAlign = "left";
   w.title.userData.tex.needsUpdate = true;
 }
 
@@ -683,7 +683,7 @@ function applyCamera() {
     if (walk.gyro && orient) camera.quaternion.setFromAxisAngle(UP, walk.yaw).multiply(orient); else camera.quaternion.setFromEuler(tmpE.set(walk.pitch, walk.yaw, 0, "YXZ")); return;
   }
   if (vr) {
-    const vp = VPS[vpIdx]; camera.position.set(vp.p[0], vp.p[1], vp.p[2]);
+    const vp = VPS[vpIdx]; camera.position.set(vp.p[0] + vrOff.x, vp.p[1], vp.p[2] + vrOff.z);
     const base = orient || tmpQb.setFromEuler(tmpE.set(look.pitch, look.yaw, 0, "YXZ"));
     camera.quaternion.setFromAxisAngle(UP, vp.yaw).multiply(base); return;
   }
@@ -828,7 +828,8 @@ const SETS = {
     p_play:"Pause/Play", p_scen:"Scenario", p_view:"Position", p_center:"Recenter", p_exit:"Exit", p_dp:"Depth +", p_dm:"Depth −", p_kp:"Lens +", p_km:"Lens −", p_speed:"Speed",
     vps:["Front","Close","Beside the line"], rot:"Turn the phone to landscape and put it in the viewer", intro:"Look at a button for 1 second to press it"}
 };
-const VPS = [{p:[0, 2.0, 12.5], yaw:0}, {p:[0, 1.8, 5.4], yaw:0}, {p:[-10.5, 1.8, 3.4], yaw:-1.25}];
+const VPS = [{p:[0, 1.9, 8.2], yaw:0}, {p:[0, 1.7, 4.6], yaw:0}, {p:[-10.5, 1.8, 3.4], yaw:-1.25}];
+const vrOff = new THREE.Vector3(), vrFwd = new THREE.Vector3(), vrRt = new THREE.Vector3();
 let vpIdx = 0, sensorless = false, sensorSeen = false, lastAlpha = null, wakeLock = null;
 const look = {yaw:0, pitch:-0.1}, tmpQb = new THREE.Quaternion(), tmpE = new THREE.Euler();
 const eul = new THREE.Euler(), q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), zee = new THREE.Vector3(0, 0, 1), q0 = new THREE.Quaternion();
@@ -869,7 +870,7 @@ distScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), distMat));
 // πίνακας ελέγχου μέσα στον χώρο (με το βλέμμα)
 const PCW = 1024, PCH = 480, panelC = document.createElement("canvas"); panelC.width = PCW; panelC.height = PCH;
 const panelTex = new THREE.CanvasTexture(panelC);
-const vrPanel = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6 * PCH / PCW), new THREE.MeshBasicMaterial({map:panelTex, transparent:true, depthTest:false}));
+const vrPanel = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 3.0 * PCH / PCW), new THREE.MeshBasicMaterial({map:panelTex, transparent:true, depthTest:false}));
 vrPanel.renderOrder = 30; vrPanel.visible = false; scene.add(vrPanel);
 const retC = document.createElement("canvas"); retC.width = retC.height = 128; const retTex = new THREE.CanvasTexture(retC);
 const reticle = new THREE.Sprite(new THREE.SpriteMaterial({map:retTex, transparent:true, depthTest:false})); reticle.scale.set(0.09, 0.09, 1); reticle.position.set(0, 0, -2); reticle.renderOrder = 40; reticle.visible = false; camera.add(reticle);
@@ -889,18 +890,17 @@ const BTN = [
 let gazeBtn = null, gazeT = 0, panelDirty = true, panelAcc = 0;
 function placePanel() {
   const vp = VPS[vpIdx], f = new THREE.Vector3(-Math.sin(vp.yaw), 0, -Math.cos(vp.yaw));
-  vrPanel.position.set(vp.p[0] + f.x * 2.8, 0.55, vp.p[2] + f.z * 2.8); vrPanel.lookAt(vp.p[0], vp.p[1] - 0.2, vp.p[2]); panelDirty = true;
+  vrOff.set(0, 0, 0); vrPanel.position.set(vp.p[0] + f.x * 2.6, 0.8, vp.p[2] + f.z * 2.6); vrPanel.lookAt(vp.p[0], vp.p[1] - 0.2, vp.p[2]); panelDirty = true;
 }
 function drawPanel() {
   const g = panelC.getContext("2d"), n = SETS[lang], tx = (document.getElementById("note").textContent || "").replace(/\s+/g, " ");
   g.clearRect(0, 0, PCW, PCH); g.fillStyle = "rgba(19,27,38,.95)"; g.fillRect(0, 0, PCW, PCH); g.strokeStyle = "#2B4C86"; g.lineWidth = 6; g.strokeRect(3, 3, PCW - 6, PCH - 6);
-  g.fillStyle = "#E6EAF0"; g.font = "600 34px Inter, sans-serif"; g.fillText("Smart Factory Twin · " + T_().time + " " + Math.floor(t), 24, 50);
-  g.fillStyle = "#9CC1FF"; g.font = "500 22px Inter, sans-serif"; g.fillText(n.intro, 24, 86);
-  g.fillStyle = "#C9D3E0"; g.font = "500 24px Inter, sans-serif";
-  let line = "", y = 128; for (const w of tx.split(" ")) { if (g.measureText(line + w).width > PCW - 50) { g.fillText(line, 24, y); y += 30; line = ""; if (y > 160) break; } line += w + " "; } if (y <= 160) g.fillText(line, 24, y);
+  g.fillStyle = "#FFFFFF"; g.font = "700 40px Inter, sans-serif"; g.fillText(T_().time + " " + Math.floor(t), 24, 50);
+  g.fillStyle = "#E6EAF0"; g.font = "600 30px Inter, sans-serif";
+  let line = "", y = 100; for (const w of tx.split(" ")) { if (g.measureText(line + w).width > PCW - 50) { g.fillText(line, 24, y); y += 38; line = ""; if (y > 180) break; } line += w + " "; } if (y <= 180) g.fillText(line, 24, y);
   BTN.forEach((b) => { const on = gazeBtn === b; g.fillStyle = on ? "#3B82F6" : "#1B2636"; g.fillRect(b.x, b.y, b.w, b.h); g.strokeStyle = on ? "#9CC1FF" : "#2F3E55"; g.lineWidth = 3; g.strokeRect(b.x, b.y, b.w, b.h);
-    g.fillStyle = "#E6EAF0"; g.font = "600 25px Inter, sans-serif"; g.textAlign = "center"; const l = b.label(), parts = l.length > 17 ? l.split(" ") : [l];
-    if (parts.length === 1 || l.length <= 17) g.fillText(l, b.x + b.w / 2, b.y + b.h / 2 + 9); else { const mid = Math.ceil(parts.length / 2); g.fillText(parts.slice(0, mid).join(" "), b.x + b.w / 2, b.y + b.h / 2 - 6); g.fillText(parts.slice(mid).join(" "), b.x + b.w / 2, b.y + b.h / 2 + 26); }
+    g.fillStyle = "#FFFFFF"; g.font = "700 31px Inter, sans-serif"; g.textAlign = "center"; const l = b.label(), parts = l.length > 12 ? l.split(" ") : [l];
+    if (parts.length === 1 || l.length <= 12) g.fillText(l, b.x + b.w / 2, b.y + b.h / 2 + 9); else { const mid = Math.ceil(parts.length / 2); g.fillText(parts.slice(0, mid).join(" "), b.x + b.w / 2, b.y + b.h / 2 - 8); g.fillText(parts.slice(mid).join(" "), b.x + b.w / 2, b.y + b.h / 2 + 30); }
     g.textAlign = "left"; });
   panelTex.needsUpdate = true; panelDirty = false;
 }
@@ -922,7 +922,20 @@ function updateGaze(dt) {
 function showRot() { const r = document.getElementById("rot"); document.getElementById("rott").textContent = SETS[lang].rot; r.style.display = vr && innerHeight > innerWidth ? "flex" : "none"; }
 addEventListener("resize", showRot); addEventListener("orientationchange", showRot);
 
+let vrFpsN = 0, vrFpsT = 0;
+function vrLite(on) {
+  if (on) { sun.castShadow = false; if (typeof dust !== "undefined") dust.visible = false; worlds.forEach((w) => w.cones.forEach((c) => { c.visible = false; })); }
+  worlds.forEach((w) => w.machines.forEach((m) => { if (!m.lab) return; const b = m.lab.userData.s0 || (m.lab.userData.s0 = m.lab.scale.clone()); m.lab.scale.copy(b).multiplyScalar(on ? 1.55 : 1); }));
+}
+function vrMove(dt) {
+  if (!hand.on || (!hand.f && !hand.turn)) return;
+  vrFwd.set(0, 0, -1).applyQuaternion(camera.quaternion); vrFwd.y = 0; vrFwd.normalize(); vrRt.set(-vrFwd.z, 0, vrFwd.x);
+  vrOff.addScaledVector(vrFwd, hand.f * dt * 2.2).addScaledVector(vrRt, -hand.turn * dt * 2.2);
+  const vp = VPS[vpIdx]; vrOff.x = Math.max(-12 - vp.p[0], Math.min(12 - vp.p[0], vrOff.x)); vrOff.z = Math.max(-2 - vp.p[2], Math.min(14 - vp.p[2], vrOff.z));
+}
 function renderVR(dt, time) {
+  vrMove(dt); vrFpsN++; vrFpsT += dt;
+  if (vrFpsT >= 2) { const f = vrFpsN / vrFpsT; vrFpsN = 0; vrFpsT = 0; if (S.fps) document.getElementById("fps").textContent = f.toFixed(0) + " FPS"; if (f < 40 && S.vrScale > 0.5) S.vrScale = Math.max(0.5, +(S.vrScale - 0.1).toFixed(2)); }
   const W = innerWidth, H_ = innerHeight, half = W / 2, vpr = Math.min(window.devicePixelRatio || 1, 2) * S.vrScale;
   ensureEye(Math.max(64, Math.round(half * vpr)), Math.max(64, Math.round(H_ * vpr)));
   camera.aspect = half / H_; camera.fov = S.vfov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
@@ -944,13 +957,13 @@ async function enterVR() {
   window.addEventListener("deviceorientation", onOrient, true);
   vr = true; yaw0 = null; orient = null; sensorSeen = false; sensorless = false; vpIdx = 0; look.yaw = 0; look.pitch = -0.1;
   document.body.classList.add("vr"); closePanel(); document.getElementById("settings").style.display = "none"; document.getElementById("fps").style.display = "none";
-  playing = true; syncPlay(); placePanel(); drawPanel(); drawReticle(0); showRot();
+  playing = true; syncPlay(); vrLite(true); placePanel(); drawPanel(); drawReticle(0); showRot();
   try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape"); } catch (_) {}
   try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch (_) {}
   setTimeout(() => { if (vr && !sensorSeen) sensorless = true; }, 1500);
 }
 function exitVR() {
-  vr = false; document.body.classList.remove("vr"); if (!walk.gyro) window.removeEventListener("deviceorientation", onOrient, true); vrPanel.visible = false; reticle.visible = false;
+  vr = false; vrLite(false); applySettings(); document.body.classList.remove("vr"); if (!walk.gyro) window.removeEventListener("deviceorientation", onOrient, true); vrPanel.visible = false; reticle.visible = false;
   camera.quaternion.identity(); document.getElementById("rot").style.display = "none";
   try { if (wakeLock) { wakeLock.release(); wakeLock = null; } if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (_) {}
   renderer.setScissorTest(false); renderer.setRenderTarget(null); renderer.setViewport(0, 0, innerWidth, innerHeight); document.getElementById("fps").style.display = S.fps ? "block" : "none";
@@ -1038,6 +1051,23 @@ const hand = {on:false, f:0, turn:0, rx:0, ry:0, zoom:0, gest:"none", cand:"none
 const GNAME = {el:{none:"Δεν βλέπω χέρι", palm:"✋ Παλάμη: κίνηση", fist:"✊ Γροθιά: στοπ", pinch:"🤏 Τσίμπημα: ζουμ", peace:"✌ Παύση / Play", other:"… (ακαθόριστο)"}, en:{none:"No hand seen", palm:"✋ Palm: move", fist:"✊ Fist: stop", pinch:"🤏 Pinch: zoom", peace:"✌ Pause / Play", other:"… (unclear)"}};
 const HLEG = {el:"✋ κράτα την παλάμη ανοιχτή και μετακίνησέ τη: πάνω = μπροστά, κάτω = πίσω, αριστερά/δεξιά = στροφή (εκτός περπατήματος: περιστροφή κάμερας) · ✊ γροθιά = στοπ · 🤏 τσίμπημα και πάνω/κάτω = ζουμ · ✌ δύο δάχτυλα = παύση/play", en:"✋ keep an open palm and move it: up = forward, down = back, left/right = turn (outside walk mode: orbit) · ✊ fist = stop · 🤏 pinch and move up/down = zoom · ✌ two fingers = pause/play"};
 const loadScript = (src) => new Promise((res, rej) => { const e = document.createElement("script"); e.src = src; e.onload = res; e.onerror = () => rej(new Error("load " + src)); document.head.appendChild(e); });
+// ολόγραμμα χεριού: κολλημένο στην κάμερα, φαίνεται και στα δύο μάτια
+const holo = new THREE.Group(); holo.visible = false; camera.add(holo);
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const holoLines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(BONES.length * 6), 3)), new THREE.LineBasicMaterial({color:0x7fe9ff, transparent:true, opacity:0.95, depthTest:false, blending:THREE.AdditiveBlending}));
+const holoPts = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(21 * 3), 3)), new THREE.PointsMaterial({color:0xffffff, size:0.011, transparent:true, depthTest:false, blending:THREE.AdditiveBlending}));
+holoLines.frustumCulled = holoPts.frustumCulled = false; holoLines.renderOrder = holoPts.renderOrder = 60; holo.add(holoLines, holoPts);
+holo.position.set(0.22, -0.04, 0); holo.scale.setScalar(0.75);
+const holoLab = label(0.34, 0.07); holoLab.position.set(0, -0.36, -0.75); holoLab.renderOrder = 61; holo.add(holoLab); let holoKey = "";
+function updateHolo(lm) {
+  holoLines.visible = holoPts.visible = !!lm;
+  const gk = (GNAME[lang][hand.gest] || "") + "|" + lang; if (gk !== holoKey) { holoKey = gk; const c = holoLab.userData.canvas, g = c.getContext("2d"), w = c.width / c.K, h = c.height / c.K; g.setTransform(c.K, 0, 0, c.K, 0, 0); g.clearRect(0, 0, w, h); g.fillStyle = "rgba(10,24,40,.7)"; g.fillRect(0, 0, w, h); g.fillStyle = "#9ff1ff"; g.font = "700 " + Math.round(h * 0.55) + "px Inter, sans-serif"; g.textAlign = "center"; g.fillText(GNAME[lang][hand.gest] || "", w / 2, h * 0.72); holoLab.userData.tex.needsUpdate = true; }
+  if (!lm) return;
+  const P = holoPts.geometry.attributes.position, L = holoLines.geometry.attributes.position, X = (q) => (hand.rear ? q.x - 0.5 : 0.5 - q.x) * 0.9, Y = (q) => (0.5 - q.y) * 0.7, Z = (q) => -0.75 - q.z * 0.9;
+  lm.forEach((q, k) => P.setXYZ(k, X(q), Y(q) + 0.02, Z(q)));
+  BONES.forEach(([a, b], k) => { L.setXYZ(k * 2, X(lm[a]), Y(lm[a]) + 0.02, Z(lm[a])); L.setXYZ(k * 2 + 1, X(lm[b]), Y(lm[b]) + 0.02, Z(lm[b])); });
+  P.needsUpdate = L.needsUpdate = true;
+}
 function handMsg(txt) { document.getElementById("hg").textContent = txt; }
 async function toggleHand() {
   if (hand.on) return stopHand();
@@ -1045,17 +1075,22 @@ async function toggleHand() {
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(lang === "el" ? "Η κάμερα θέλει https ή localhost" : "Camera needs https or localhost");
     await loadScript("mp/hands.js");
-    const v = document.getElementById("hv"); hand.stream = await navigator.mediaDevices.getUserMedia({video:{width:640, height:480, facingMode:"user"}, audio:false}); v.srcObject = hand.stream; await v.play();
+    const v = document.getElementById("hv");
+    hand.rear = MOBILE && Q.get("cam") !== "front";
+    try { hand.stream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640}, height:{ideal:480}, facingMode:hand.rear ? {ideal:"environment"} : "user"}, audio:false}); }
+    catch (_) { hand.rear = false; hand.stream = await navigator.mediaDevices.getUserMedia({video:true, audio:false}); }
+    try { const fm = hand.stream.getVideoTracks()[0].getSettings().facingMode; if (fm) hand.rear = fm === "environment"; } catch (_) {}
+    v.srcObject = hand.stream; await v.play(); holo.visible = true;
     hand.hands = new Hands({locateFile:(f) => "mp/" + f});
     hand.hands.setOptions({maxNumHands:1, modelComplexity:MOBILE ? 0 : 1, minDetectionConfidence:0.6, minTrackingConfidence:0.5, selfieMode:false});
     hand.hands.onResults((r) => handleLandmarks(r.multiHandLandmarks && r.multiHandLandmarks[0]));
     await hand.hands.initialize(); hand.on = true; handMsg(GNAME[lang].none); buildUI(); hloop();
   } catch (e) { handMsg((lang === "el" ? "Σφάλμα: " : "Error: ") + (e.message || e)); setTimeout(() => { if (!hand.on) box.style.display = "none"; }, 5000); }
 }
-function stopHand() { hand.on = false; hand.f = hand.turn = hand.rx = hand.ry = hand.zoom = 0; try { hand.stream && hand.stream.getTracks().forEach((t) => t.stop()); } catch (_) {} document.getElementById("hand").style.display = "none"; buildUI(); }
+function stopHand() { hand.on = false; holo.visible = false; hand.f = hand.turn = hand.rx = hand.ry = hand.zoom = 0; try { hand.stream && hand.stream.getTracks().forEach((t) => t.stop()); } catch (_) {} document.getElementById("hand").style.display = "none"; buildUI(); }
 async function hloop() {
   if (!hand.on) return; const v = document.getElementById("hv");
-  if (v.readyState >= 2 && !hand.busy) { hand.busy = true; try { await hand.hands.send({image:v}); } catch (_) {} hand.busy = false; }
+  const nw = performance.now(); if (v.readyState >= 2 && !hand.busy && nw - (hand.last || 0) > (vr ? 70 : 30)) { hand.last = nw; hand.busy = true; try { await hand.hands.send({image:v}); } catch (_) {} hand.busy = false; }
   requestAnimationFrame(hloop);
 }
 function classify(lm) {
@@ -1067,20 +1102,20 @@ function classify(lm) {
 const ramp = (v) => { const a = Math.abs(v), dead = 0.05; return a < dead ? 0 : Math.min(1, (a - dead) / 0.15) * Math.sign(v); };
 function handleLandmarks(lm) {
   hand.f = hand.turn = hand.rx = hand.ry = hand.zoom = 0; let g = "none", cx = 0, cy = 0;
-  if (lm) { g = classify(lm); cx = 1 - (lm[0].x + lm[5].x + lm[9].x + lm[17].x) / 4; cy = (lm[0].y + lm[5].y + lm[9].y + lm[17].y) / 4; hand.px = hand.px * 0.5 + cx * 0.5; hand.py = hand.py * 0.5 + cy * 0.5; }
+  if (lm) { g = classify(lm); cx = (lm[0].x + lm[5].x + lm[9].x + lm[17].x) / 4; if (!hand.rear) cx = 1 - cx; cy = (lm[0].y + lm[5].y + lm[9].y + lm[17].y) / 4; hand.px = hand.px * 0.5 + cx * 0.5; hand.py = hand.py * 0.5 + cy * 0.5; }
   if (g === hand.cand) hand.cnt++; else { hand.cand = g; hand.cnt = 1; }
   if (hand.cnt >= 3 && g !== hand.gest) { hand.gest = g; hand.anchor = lm ? {x:hand.px, y:hand.py} : null; if (g === "peace" && performance.now() - hand.lastToggle > 1200) { hand.lastToggle = performance.now(); playing = !playing; syncPlay(); } }
   if (hand.gest === "none" || !lm) hand.anchor = null;
   if (hand.anchor && (hand.gest === "palm" || hand.gest === "pinch")) {
     const ax = ramp(hand.px - hand.anchor.x), ay = ramp(hand.py - hand.anchor.y);
-    if (hand.gest === "palm") { if (walk.on) { hand.f = -ay; hand.turn = -ax; } else { hand.rx = ax; hand.ry = ay; } } else hand.zoom = -ay;
+    if (hand.gest === "palm") { if (walk.on || vr) { hand.f = -ay; hand.turn = -ax; } else { hand.rx = ax; hand.ry = ay; } } else hand.zoom = -ay;
   }
-  document.getElementById("hg").textContent = GNAME[lang][hand.gest] || "";
+  document.getElementById("hg").textContent = GNAME[lang][hand.gest] || ""; updateHolo(lm);
   const c = document.getElementById("hc"), g2 = c.getContext("2d"); g2.clearRect(0, 0, 320, 240);
-  if (lm) { g2.fillStyle = "#3B82F6"; lm.forEach((q) => { g2.beginPath(); g2.arc((1 - q.x) * 320, q.y * 240, 3, 0, 7); g2.fill(); }); }
+  if (lm) { g2.fillStyle = "#3B82F6"; lm.forEach((q) => { g2.beginPath(); g2.arc((hand.rear ? q.x : 1 - q.x) * 320, q.y * 240, 3, 0, 7); g2.fill(); }); }
   if (hand.anchor) { g2.strokeStyle = "#22C55E"; g2.lineWidth = 2; g2.beginPath(); g2.arc(hand.anchor.x * 320, hand.anchor.y * 240, 0.05 * 320, 0, 7); g2.stroke(); g2.fillStyle = "#F59E0B"; g2.beginPath(); g2.arc(hand.px * 320, hand.py * 240, 6, 0, 7); g2.fill(); }
 }
-window.__hand = handleLandmarks; window.__walk = walk; window.__hs = hand;
+window.__holo = holo; window.__hand = handleLandmarks; window.__walk = walk; window.__hs = hand;
 
 
 // ---------- ήχος (WebAudio, χωρίς αρχεία) ----------

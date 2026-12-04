@@ -112,6 +112,7 @@ body.vr #vrexit{display:block}
 
 <script src="three.min.js"></script>
 <script src="post.js"></script>
+<script src="gfx.js"></script>
 <script src="GLTFLoader.js"></script>
 <script>
 "use strict";
@@ -163,10 +164,10 @@ const canvas = document.getElementById("c");
 const MOBILE = Math.min(innerWidth, innerHeight) < 700 || /Android|iPhone|iPad/i.test(navigator.userAgent);
 const LOW = Q.get("q") === "low";
 const PRESETS = {
-  low:   {shadows:false, post:false, bloom:false, msaa:0, env:false, particles:false, shafts:false, scale:0.75, shadowRes:1024},
-  medium:{shadows:true,  post:true,  bloom:false, msaa:2, env:true,  particles:true,  shafts:false, scale:1,    shadowRes:1024},
-  high:  {shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:1,    shadowRes:2048},
-  ultra: {shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:1.5,  shadowRes:4096}};
+  low:   {ao:false, reflect:false, shadows:false, post:false, bloom:false, msaa:0, env:false, particles:false, shafts:false, scale:0.75, shadowRes:1024},
+  medium:{ao:false, reflect:false, shadows:true,  post:true,  bloom:false, msaa:2, env:true,  particles:true,  shafts:false, scale:1,    shadowRes:1024},
+  high:  {ao:true, reflect:false, shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:1,    shadowRes:2048},
+  ultra: {ao:true, reflect:true, shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:1.5,  shadowRes:4096}};
 let S = Object.assign({preset:LOW ? "low" : "auto", fps:false, vrScale:0.9, depth:0.1, dist:0.8, lens:0, vfov:72, vrv:3}, PRESETS[MOBILE ? "medium" : "high"]);
 try { const sv = JSON.parse(localStorage.getItem("sft3d") || "null"); if (sv && !LOW) { if (sv.vrv !== 3) { delete sv.lens; delete sv.depth; delete sv.dist; delete sv.vfov; delete sv.vrScale; } Object.assign(S, sv); } } catch (e) {}
 let autoLevel = MOBILE ? "medium" : "high", G = null, envTex = null;
@@ -182,6 +183,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1626);
 scene.fog = new THREE.FogExp2(0x0d1626, 0.016);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 140);
+camera.layers.enable(1);  // ετικέτες (layer 1): φαίνονται στην κάμερα αλλά όχι στην αντανάκλαση του πατώματος
 scene.add(new THREE.HemisphereLight(0x9bb4e0, 0x1a2436, 0.62));
 const sun = new THREE.DirectionalLight(0xdbe6ff, 0.85); sun.position.set(7, 15, 9); sun.castShadow = !LOW;
 sun.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048);
@@ -200,6 +202,20 @@ floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(14, 
 const floorMat = new THREE.MeshStandardMaterial({map:floorTex, color:0x8693ad, metalness:0.3, roughness:0.55, envMapIntensity:0.6});
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 70), floorMat); floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
 const grid = new THREE.GridHelper(90, 90, 0x1b2638, 0x121b29); grid.position.y = 0.012; grid.material.transparent = true; grid.material.opacity = 0.22; scene.add(grid);
+
+// αντανάκλαση πατώματος (μόνο Ultra) + λεκέδες/γρατζουνιές πάνω στο πάτωμα
+const mirror = new THREE.Reflector(new THREE.PlaneGeometry(90, 70), {color:0x7f95bb, textureWidth:Math.min(1024, Math.floor(innerWidth * 0.6)), textureHeight:Math.min(1024, Math.floor(innerHeight * 0.6)), clipBias:0.003});
+mirror.rotation.x = -Math.PI / 2; mirror.position.y = -0.004; mirror.visible = false; scene.add(mirror);
+(function floorDecals() {
+  const W = 2048, H = 1536, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"); let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 26; k++) { const x = rnd() * W, y = rnd() * H, r = 25 + rnd() * 80, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, "rgba(4,7,12," + (0.35 + rnd() * 0.3).toFixed(2) + ")"); gr.addColorStop(1, "rgba(4,7,12,0)"); g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, r, r * (0.5 + rnd() * 0.5), rnd() * 3, 0, 7); g.fill(); }
+  g.lineCap = "round"; for (let k = 0; k < 14; k++) { g.strokeStyle = "rgba(6,9,14," + (0.12 + rnd() * 0.12).toFixed(2) + ")"; g.lineWidth = 10 + rnd() * 14; g.beginPath(); const x = rnd() * W, y = rnd() * H, a = rnd() * 6.28; g.moveTo(x, y); g.bezierCurveTo(x + Math.cos(a) * 200, y + Math.sin(a) * 200, x + Math.cos(a + 1) * 400, y + Math.sin(a + 1) * 300, x + Math.cos(a) * 700, y + Math.sin(a) * 500); g.stroke(); }
+  for (let k = 0; k < 900; k++) { g.strokeStyle = "rgba(210,225,255," + (0.03 + rnd() * 0.06).toFixed(3) + ")"; g.lineWidth = 1 + rnd() * 2; const x = rnd() * W, y = rnd() * H, a = rnd() * 6.28, l = 8 + rnd() * 40; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  const tex = new THREE.CanvasTexture(c); tex.anisotropy = 8; tex.encoding = THREE.sRGBEncoding;
+  const d = new THREE.Mesh(new THREE.PlaneGeometry(70, 52.5), new THREE.MeshStandardMaterial({map:tex, transparent:true, roughness:0.18, metalness:0.15, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, envMapIntensity:1.2}));
+  d.rotation.x = -Math.PI / 2; d.position.set(0, 0.008, -4); d.receiveShadow = true; scene.add(d);
+})();
+function brushedMap() { const c = document.createElement("canvas"); c.width = 256; c.height = 256; const g = c.getContext("2d"); g.fillStyle = "rgb(190,190,190)"; g.fillRect(0, 0, 256, 256); for (let k = 0; k < 700; k++) { const v = 130 + Math.random() * 125; g.fillStyle = "rgba(" + v + "," + v + "," + v + ",0.35)"; g.fillRect(0, Math.random() * 256, 256, 0.6 + Math.random() * 1.6); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 
 // αντανακλάσεις μετάλλου: μικρό περιβάλλον με πάνελ φωτός
 (function makeEnv() {
@@ -238,6 +254,7 @@ function initComposer() {
     if (gl2 && G.msaa > 0) rt.samples = G.msaa;
     composer = new THREE.EffectComposer(renderer, rt); composer.setPixelRatio(PR);
     composer.addPass(new THREE.RenderPass(scene, camera));
+    if (G.ao && THREE.SAOPass) { const sao = new THREE.SAOPass(scene, camera, false, true); Object.assign(sao.params, {saoBias:0.6, saoIntensity:0.012, saoScale:6, saoKernelRadius:28, saoBlur:true, saoBlurRadius:6, saoBlurStdDev:3, saoBlurDepthCutoff:0.01}); composer.addPass(sao); }
     bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.55, 0.5, 1.0); bloomPass.enabled = G.bloom; composer.addPass(bloomPass);
     grade = new THREE.ShaderPass(GradeShader); composer.addPass(grade);
     composer.setSize(innerWidth, innerHeight);
@@ -248,6 +265,7 @@ function applySettings() {
   renderer.shadowMap.enabled = G.shadows; sun.castShadow = G.shadows;
   if (sun.shadow.mapSize.x !== G.shadowRes) { sun.shadow.mapSize.set(G.shadowRes, G.shadowRes); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   scene.environment = G.env ? envTex : null;
+  mirror.visible = !!G.reflect && !vr; floorMat.transparent = !!G.reflect; floorMat.opacity = G.reflect ? 0.8 : 1; floorMat.depthWrite = true;
   scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
   if (typeof dust !== "undefined") dust.visible = G.particles;
   if (typeof worlds !== "undefined") worlds.forEach((w) => w.cones.forEach((c) => { c.visible = G.shafts; }));
@@ -280,6 +298,7 @@ function hazardTex() {
   const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.repeat.set(3, 1); return t;
 }
 const HAZ = hazardTex();
+{ const bm = brushedMap(); [metal, metalL, body].forEach((m) => { m.roughnessMap = bm; m.needsUpdate = true; }); }
 function cardboardTex() {
   const c = noiseCanvas(64, 64, "#c4985f", 1, "90,60,20"), g = c.getContext("2d");
   g.fillStyle = "#e9dcb8"; g.fillRect(0, 28, 64, 8); g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(0, 0, 64, 2); g.fillRect(0, 62, 64, 2);
@@ -299,7 +318,7 @@ function label(w, h) {
   const K = 2, c = document.createElement("canvas"); c.K = K; c.width = 512*K; c.height = Math.round(512*h/w)*K;
   const tex = new THREE.CanvasTexture(c); tex.anisotropy = 8;
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthTest:false}));
-  spr.scale.set(w, h, 1); spr.renderOrder = 10; spr.userData.canvas = c; spr.userData.tex = tex; return spr;
+  spr.layers.set(1); spr.scale.set(w, h, 1); spr.renderOrder = 10; spr.userData.canvas = c; spr.userData.tex = tex; return spr;
 }
 
 function buildMachine(name, i) {
@@ -955,13 +974,13 @@ tl.oninput = () => { t = parseFloat(tl.value); hud(); };
 // ---------- VR (μάσκα / cardboard) ----------
 const SETS = {
   el:{title:"Ρυθμίσεις γραφικών", preset:"Προεπιλογή", auto:"Αυτόματο", low:"Χαμηλά", medium:"Μεσαία", high:"Υψηλά", ultra:"Ultra", custom:"Προσαρμοσμένο",
-    shadows:"Σκιές", post:"Μεταεπεξεργασία", bloom:"Λάμψη (bloom)", env:"Αντανακλάσεις", particles:"Σωματίδια (σκόνη, καπνός)", shafts:"Κώνοι φωτός", fps:"Μετρητής FPS",
+    ao:"Σκιές γωνιών (AO)", reflect:"Αντανάκλαση πατώματος", shadows:"Σκιές", post:"Μεταεπεξεργασία", bloom:"Λάμψη (bloom)", env:"Αντανακλάσεις", particles:"Σωματίδια (σκόνη, καπνός)", shafts:"Κώνοι φωτός", fps:"Μετρητής FPS",
     msaa:"Εξομάλυνση ακμών", scale:"Ανάλυση", vrh:"Ρυθμίσεις VR", depth:"Βάθος 3D", dist:"Παραμόρφωση φακού", lens:"Θέση φακών", vfov:"Οπτικό πεδίο", vrres:"Ανάλυση VR",
     off:"Κλειστό", hint:"Οι αλλαγές εφαρμόζονται αμέσως και αποθηκεύονται.",
     p_play:"Παύση/Play", p_scen:"Σενάριο", p_view:"Θέση", p_center:"Κέντρο", p_exit:"Έξοδος", p_dp:"Βάθος +", p_dm:"Βάθος −", p_kp:"Φακός +", p_km:"Φακός −", p_speed:"Ταχύτητα",
     vps:["Μπροστά","Κοντά","Δίπλα στη γραμμή"], rot:"Γύρνα το κινητό οριζόντια και βάλε το στη μάσκα", intro:"Κοίτα το κουμπί για 1 δευτερόλεπτο για να το πατήσεις"},
   en:{title:"Graphics settings", preset:"Preset", auto:"Auto", low:"Low", medium:"Medium", high:"High", ultra:"Ultra", custom:"Custom",
-    shadows:"Shadows", post:"Post-processing", bloom:"Bloom", env:"Reflections", particles:"Particles (dust, smoke)", shafts:"Light shafts", fps:"FPS counter",
+    ao:"Corner shadows (AO)", reflect:"Floor reflection", shadows:"Shadows", post:"Post-processing", bloom:"Bloom", env:"Reflections", particles:"Particles (dust, smoke)", shafts:"Light shafts", fps:"FPS counter",
     msaa:"Anti-aliasing", scale:"Resolution", vrh:"VR settings", depth:"3D depth", dist:"Lens distortion", lens:"Lens position", vfov:"Field of view", vrres:"VR resolution",
     off:"Off", hint:"Changes apply immediately and are saved.",
     p_play:"Pause/Play", p_scen:"Scenario", p_view:"Position", p_center:"Recenter", p_exit:"Exit", p_dp:"Depth +", p_dm:"Depth −", p_kp:"Lens +", p_km:"Lens −", p_speed:"Speed",
@@ -1081,6 +1100,7 @@ function drawVrHud() {
 }
 let vrFpsN = 0, vrFpsT = 0;
 function vrLite(on) {
+  mirror.visible = false;
   if (on) { sun.castShadow = false; if (typeof dust !== "undefined") dust.visible = false; worlds.forEach((w) => w.cones.forEach((c) => { c.visible = false; })); }
   worlds.forEach((w) => w.machines.forEach((m) => { if (!m.lab) return; const b = m.lab.userData.s0 || (m.lab.userData.s0 = m.lab.scale.clone()); m.lab.scale.copy(b).multiplyScalar(on ? 1.55 : 1); }));
 }
@@ -1146,7 +1166,7 @@ function buildSettings() {
   const rng = (k, mn, mx, st, lbl, fmtv, live) => `<label><span>${lbl}</span><input type="range" data-r="${k}" min="${mn}" max="${mx}" step="${st}" value="${S[k]}"><span class="v">${fmtv(S[k])}</span></label>`;
   setEl.innerHTML = `<h3>${n.title}</h3><h4>${n.preset}</h4><div class="g">` +
     ["auto", "low", "medium", "high", "ultra"].map((p) => `<button data-p="${p}" class="${S.preset === p ? "on" : ""}">${n[p]}${p === "auto" ? " (" + n[autoLevel] + ")" : ""}</button>`).join("") +
-    `</div><div class="g" style="margin-top:8px">${tg("shadows")}${tg("post")}${tg("bloom")}${tg("env")}${tg("particles")}${tg("shafts")}<button data-t="fps" class="${S.fps ? "on" : ""}">${n.fps}</button></div>` +
+    `</div><div class="g" style="margin-top:8px">${tg("shadows")}${tg("ao")}${tg("reflect")}${tg("post")}${tg("bloom")}${tg("env")}${tg("particles")}${tg("shafts")}<button data-t="fps" class="${S.fps ? "on" : ""}">${n.fps}</button></div>` +
     `<h4>${n.msaa}</h4><div class="g">${[0, 2, 4].map((m) => `<button data-m="${m}" class="${c.msaa === m ? "on" : ""}">${m ? m + "×" : n.off}</button>`).join("")}</div>` +
     `<label><span>${n.scale}</span><input type="range" data-s="scale" min="0.5" max="1.5" step="0.05" value="${c.scale}"><span class="v">${Math.round(c.scale * 100)}%</span></label>` +
     `<h4>${n.vrh}</h4>` + rng("depth", 0, 1, 0.05, n.depth, (v) => Math.round(v * 100) + "%") + rng("dist", 0, 1.6, 0.05, n.dist, (v) => Math.round(v * 100) + "%") +

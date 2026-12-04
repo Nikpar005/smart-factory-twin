@@ -38,6 +38,12 @@ button.on{background:var(--primary);border-color:var(--primary)}
 body.vr #live,body.vr .hud,body.vr #panel,body.vr #settings,body.vr #fps,body.vr #snd,body.vr #joy,body.vr #hand,body.vr #walkhint,body.vr #walkx{display:none!important}
 #live{position:fixed;left:10px;top:128px;width:min(290px,calc(100vw - 20px));z-index:7;padding:10px 12px;display:none;font-size:12.5px;max-height:calc(100vh - 330px);overflow:auto}
 #live h3{margin:0 0 6px;font-size:13px;display:flex;align-items:center;gap:7px}#live h3{cursor:pointer}#live.min>:not(h3){display:none}#live h3::after{content:'▾';margin-left:auto;color:var(--muted)}#live.min h3::after{content:'▸'}
+#ldia{display:grid;grid-template-columns:76px 1fr 76px;gap:4px;align-items:center;margin:8px 0 4px}
+#ldia .nd{border:1px solid #2B4C86;background:#16233a;border-radius:7px;padding:6px 4px;text-align:center;font-weight:700;font-size:11px;line-height:1.25}#ldia .nd small{display:block;font-weight:500;color:var(--muted);font-size:9.5px;margin-top:2px}
+#ldia .nd.tw{border-color:#22C55E;background:#10261c}#ldia .mid{display:flex;flex-direction:column;gap:6px;font-size:10px;text-align:center;color:var(--muted)}
+#ldia .ar{border-top:2px solid #3B82F6;padding-top:2px;position:relative}#ldia .ar.back{border-top-color:#F59E0B}
+#ldia .ar b{color:var(--text);font:600 11px 'IBM Plex Mono',monospace}#ldia .ar.pulse{animation:lpulse .5s}
+@keyframes lpulse{0%{border-top-width:6px;color:#9CC1FF}100%{border-top-width:2px}}
 #live .dot{width:9px;height:9px;border-radius:50%;background:#6B7B93}#live .dot.on{background:#22C55E;box-shadow:0 0 8px #22C55E}
 #live .row2{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}#live button{padding:5px 8px;min-height:28px;font-size:11.5px}#live .lab{color:var(--muted);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;margin-top:8px}
 #live .rec{background:#2a1d08;border:1px solid #F59E0B;border-radius:6px;padding:6px 8px;margin-top:6px}#live .tot{font:600 12px 'IBM Plex Mono',monospace;margin-top:6px;line-height:1.6}
@@ -1043,10 +1049,10 @@ function audioUpdate(time) {
 
 
 // ---------- ζωντανός twin (websocket) ----------
-const LIVE = {on:false, ws:null, t:0, last:null, totals:{maint:0, fail:0, saved:0, n_maint:0, n_fail:0, n_prevented:0}, recs:[], autopilot:true, connected:false, log:[], saved:null, sig:""};
+const LIVE = {nS:0, nC:0, lastC:"", on:false, ws:null, t:0, last:null, totals:{maint:0, fail:0, saved:0, n_maint:0, n_fail:0, n_prevented:0}, recs:[], autopilot:true, connected:false, log:[], saved:null, sig:""};
 const LURL = Q.get("live") && Q.get("live").startsWith("ws") ? Q.get("live") : "ws://localhost:8765";
-const LT = {el:{title:"Ζωντανός twin ↔ εργοστάσιο", on:"συνδεδεμένο", off:"αποσυνδεδεμένο", ap:"Αυτόματος πιλότος", apOn:"ΝΑΙ", apOff:"ΟΧΙ", speed:"Ταχύτητα (δευτ. ανά ώρα)", fail:"Τυχαία βλάβη στο…", order:"Εντολή συντήρησης", recs:"Προτάσεις του twin", reset:"Επανεκκίνηση", tot:"Συντηρήσεις / Βλάβες / Εξοικονόμηση", hint:"Το εργοστάσιο στέλνει αισθητήρες. Ο twin εκτιμά RUL και στέλνει εντολές πίσω."},
-  en:{title:"Live twin ↔ plant", on:"connected", off:"disconnected", ap:"Autopilot", apOn:"ON", apOff:"OFF", speed:"Speed (sec per hour)", fail:"Random failure at…", order:"Order maintenance", recs:"Twin recommendations", reset:"Restart", tot:"Maintenance / Failures / Saved", hint:"The plant sends sensors. The twin estimates RUL and sends commands back."}};
+const LT = {el:{title:"Ζωντανός twin ↔ εργοστάσιο", plant:"Εργοστάσιο", plantS:"προσομοίωση, δίνει δεδομένα", twin:"Digital Twin", twinS:"εκτίμηση RUL, απόφαση", sens:"αισθητήρες", cmds:"εντολές", on:"συνδεδεμένο", off:"αποσυνδεδεμένο", ap:"Αυτόματος πιλότος", apOn:"ΝΑΙ", apOff:"ΟΧΙ", speed:"Ταχύτητα (δευτ. ανά ώρα)", fail:"Τυχαία βλάβη στο…", order:"Εντολή συντήρησης", recs:"Προτάσεις του twin", reset:"Επανεκκίνηση", tot:"Συντηρήσεις / Βλάβες / Εξοικονόμηση", hint:"Το εργοστάσιο στέλνει αισθητήρες. Ο twin εκτιμά RUL και στέλνει εντολές πίσω."},
+  en:{title:"Live twin ↔ plant", plant:"Plant", plantS:"simulation, supplies data", twin:"Digital Twin", twinS:"RUL estimate, decision", sens:"sensors", cmds:"commands", on:"connected", off:"disconnected", ap:"Autopilot", apOn:"ON", apOff:"OFF", speed:"Speed (sec per hour)", fail:"Random failure at…", order:"Order maintenance", recs:"Twin recommendations", reset:"Restart", tot:"Maintenance / Failures / Saved", hint:"The plant sends sensors. The twin estimates RUL and sends commands back."}};
 function lsend(o) { if (LIVE.ws && LIVE.ws.readyState === 1) LIVE.ws.send(JSON.stringify(o)); }
 function ensureLen(arr, n) { while (arr.length < n) arr.push(arr[arr.length - 1]); }
 function setAt(arr, idx, v) { ensureLen(arr, idx); arr[idx] = v; }
@@ -1067,6 +1073,9 @@ function liveTick(m) {
   D.stations.forEach((st) => { const r = m.stations[st]; setAt(w.state[st], m.t, [r.est == null ? 125 : r.est, r.level, r.cycle]); setAt(w.queues[st], m.t, m.queues[st]); if (r.unit != null) D.units[st] = r.unit; ensureLen(w.state[st], D.H + 2); ensureLen(w.queues[st], D.H + 2); });
   setAt(w.wip, m.t, m.wip); ensureLen(w.wip, D.H + 2);
   m.events.forEach((e) => { if (e.type !== "restart") LIVE.log.push(e); });
+  D.stations.forEach((st) => { if (m.stations[st].status === "running") LIVE.nS++; });
+  m.events.forEach((e) => { if (e.type === "maintenance" || e.type === "random_failure") { LIVE.nC++; LIVE.lastC = (e.type === "maintenance" ? "🔧 " : "⚡ ") + T_().names[e.station]; } });
+  const pulse = (id) => { const x = document.getElementById(id); if (x) { x.classList.remove("pulse"); void x.offsetWidth; x.classList.add("pulse"); } }; pulse("lar1"); if (m.events.some((e) => e.type === "maintenance" || e.type === "random_failure")) pulse("lar2");
   LIVE.t = m.t; LIVE.totals = m.totals; LIVE.recs = m.recs; LIVE.autopilot = m.autopilot; t = m.t; hud(); updateLive();
 }
 function startLive() {
@@ -1090,6 +1099,7 @@ function stopLive(fromSetMode) {
 function buildLive() {
   const n = LT[lang], el = document.getElementById("live");
   el.innerHTML = `<h3><span class="dot" id="ldot"></span><span>${n.title}</span></h3><div class="sub" id="lst"></div>
+    <div id="ldia"><div class="nd">🏭 ${n.plant}<small>${n.plantS}</small></div><div class="mid"><div class="ar" id="lar1">${n.sens} →<br><b id="lc1">0</b></div><div class="ar back" id="lar2">← ${n.cmds}<br><b id="lc2">0</b> <span id="lcl"></span></div></div><div class="nd tw">🧠 ${n.twin}<small>${n.twinS}</small></div></div>
     <div class="lab">${n.ap}</div><div class="row2"><button id="lap"></button></div>
     <div class="lab">${n.speed}</div><div class="row2">${[0.25, 0.5, 1, 2].map((v) => `<button data-sp="${v}">${v}</button>`).join("")}<button id="lpause">❚❚</button></div>
     <div class="lab">${n.fail}</div><div class="row2">${D.stations.map((st, i) => `<button data-f="${st}">${T_().names[st]}</button>`).join("")}</div>
@@ -1106,6 +1116,7 @@ function updateLive() {
   const el = document.getElementById("live"); if (!LIVE.on || !el.querySelector("#ldot")) return; const n = LT[lang];
   el.querySelector("#ldot").classList.toggle("on", LIVE.connected); el.querySelector("#lst").textContent = (LIVE.connected ? n.on : n.off) + " · " + LURL;
   el.querySelector("#lap").textContent = n.ap + ": " + (LIVE.autopilot ? n.apOn : n.apOff); el.querySelector("#lap").classList.toggle("on", LIVE.autopilot);
+  el.querySelector("#lc1").textContent = "×" + LIVE.nS; el.querySelector("#lc2").textContent = "×" + LIVE.nC; el.querySelector("#lcl").textContent = LIVE.lastC;
   const T = LIVE.totals; el.querySelector("#ltot").textContent = `${T.n_maint} / ${T.n_fail} / €${T.saved.toLocaleString("en-US")}`;
   const sig = LIVE.recs.map((r) => r.station).join("|") + lang; if (sig !== LIVE.sig) { LIVE.sig = sig; const rc = el.querySelector("#lrecs");
     rc.innerHTML = LIVE.recs.length && !LIVE.autopilot ? `<div class="lab">${n.recs}</div>` + LIVE.recs.map((r) => `<div class="rec"><b>${T_().names[r.station]}</b> · RUL ${r.est}<br><button data-o="${r.station}">${n.order}</button></div>`).join("") : "";

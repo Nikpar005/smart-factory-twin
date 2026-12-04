@@ -60,6 +60,8 @@ body.vr #wi,body.vr #cap,body.vr #demox{display:none!important}
 #walkhint{position:fixed;left:50%;transform:translateX(-50%);bottom:178px;z-index:7;display:none;padding:8px 14px;font-size:12.5px;text-align:center;max-width:min(560px,92vw);pointer-events:none}
 #walkx{position:fixed;left:50%;transform:translateX(-50%);top:14px;z-index:9;display:none}
 body.walk #walkx{display:block}
+#padt{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:30;background:rgba(10,20,38,.92);border:1px solid #2B4C86;color:#E6EAF0;padding:10px 16px;border-radius:10px;font-size:14px;max-width:86vw;text-align:center;display:none;pointer-events:none}
+body.vr #padt{display:none!important}
 #hand{position:fixed;right:10px;bottom:92px;width:210px;z-index:8;padding:8px;display:none}
 #hand .hv{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;overflow:hidden}
 #hand video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
@@ -99,6 +101,7 @@ body.vr #vrexit{display:block}
 <button id="walkx">✕</button>
 <div id="hand" class="card"><div class="hv"><video id="hv" playsinline muted></video><canvas id="hc" width="320" height="240"></canvas></div><div id="hg"></div><div id="hl"></div></div>
 <div id="fps"></div>
+<div id="padt"></div>
 <div id="rot">↻ <span id="rott"></span></div>
 <div class="hud bottom">
   <div class="kpis" id="kpis"></div>
@@ -990,15 +993,17 @@ function ensureEye(w, h) {
 }
 const distScene = new THREE.Scene(), distCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const distMat = new THREE.ShaderMaterial({
-  uniforms:{tEye:{value:null}, k1:{value:0.44}, k2:{value:0.16}, lens:{value:0}, aspect:{value:1}, exposure:{value:0.62}},
+  uniforms:{tEye:{value:null}, k1:{value:0.44}, k2:{value:0.16}, lens:{value:0}, aspect:{value:1}, exposure:{value:0.62}, texel:{value:new THREE.Vector2(1/1000, 1/1000)}, sharp:{value:0.55}},
   vertexShader:"varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-  fragmentShader:`uniform sampler2D tEye; uniform float k1; uniform float k2; uniform float lens; uniform float aspect; uniform float exposure; varying vec2 vUv;
+  fragmentShader:`uniform sampler2D tEye; uniform float k1; uniform float k2; uniform float lens; uniform float aspect; uniform float exposure; uniform vec2 texel; uniform float sharp; varying vec2 vUv;
     vec3 aces(vec3 x){ x *= exposure; return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
     void main(){
       vec2 c = vec2(0.5 + lens, 0.5); vec2 sc = vec2(aspect, 1.0) * 2.0; vec2 d = (vUv - c) * sc; float r2 = dot(d, d);
       float f = (1.0 + k1 * r2 + k2 * r2 * r2) / (1.0 + k1 + k2); vec2 uv = d * f / sc + vec2(0.5);
       if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-      vec3 col = pow(aces(texture2D(tEye, uv).rgb), vec3(1.0/2.2)); float r = sqrt(r2); col *= 1.0 - smoothstep(1.05, 1.35, r);
+      vec3 c0 = pow(aces(texture2D(tEye, uv).rgb), vec3(1.0/2.2));
+      vec3 nb = (pow(aces(texture2D(tEye, uv + vec2(texel.x, 0.0)).rgb), vec3(1.0/2.2)) + pow(aces(texture2D(tEye, uv - vec2(texel.x, 0.0)).rgb), vec3(1.0/2.2)) + pow(aces(texture2D(tEye, uv + vec2(0.0, texel.y)).rgb), vec3(1.0/2.2)) + pow(aces(texture2D(tEye, uv - vec2(0.0, texel.y)).rgb), vec3(1.0/2.2))) * 0.25;
+      vec3 col = clamp(c0 + (c0 - nb) * sharp, 0.0, 1.0); float r = sqrt(r2); col *= 1.0 - smoothstep(1.05, 1.35, r);
       gl_FragColor = vec4(col, 1.0); }`
 });
 distScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), distMat));
@@ -1063,28 +1068,39 @@ function updateGaze(dt) {
 function showRot() { const r = document.getElementById("rot"); document.getElementById("rott").textContent = SETS[lang].rot; r.style.display = vr && innerHeight > innerWidth ? "flex" : "none"; }
 addEventListener("resize", showRot); addEventListener("orientationchange", showRot);
 
+
+// μόνιμη ένδειξη μέσα στο VR: μεγάλα γράμματα, πάντα μπροστά σου
+const vrHud = label(2.9, 0.42); vrHud.position.set(0, -0.62, -1.9); vrHud.renderOrder = 55; vrHud.visible = false; camera.add(vrHud); let vrHudKey = "";
+function drawVrHud() {
+  const w = worlds[0]; if (!w) return; const tt = Math.max(1, t), c = vrHud.userData.canvas, g = c.getContext("2d"), W = c.width / c.K, H = c.height / c.K;
+  const items = w.machines.map((m, i) => { const L = lv(w, i, tt)[1]; return [T_().names[m.name], DOWN(L) ? "—" : String(Math.round(estAt(w, i, tt))), COL[L]]; });
+  const key = items.map((x) => x.join()).join("|") + lang; if (key === vrHudKey) return; vrHudKey = key;
+  g.setTransform(c.K, 0, 0, c.K, 0, 0); g.clearRect(0, 0, W, H); g.fillStyle = "rgba(8,16,30,.82)"; g.fillRect(0, 0, W, H);
+  const cw = W / 4; items.forEach((it, k) => { g.fillStyle = HEX(it[2]); g.fillRect(k * cw + 6, 8, 6, H - 16); g.fillStyle = "#FFFFFF"; g.font = "700 " + Math.round(H * 0.5) + "px 'IBM Plex Mono', monospace"; g.textAlign = "left"; g.fillText(it[1], k * cw + 22, H * 0.62); g.fillStyle = "#C9D3E0"; g.font = "600 " + Math.round(H * 0.2) + "px Inter, sans-serif"; g.fillText(it[0], k * cw + 22, H * 0.9); });
+  vrHud.userData.tex.needsUpdate = true;
+}
 let vrFpsN = 0, vrFpsT = 0;
 function vrLite(on) {
   if (on) { sun.castShadow = false; if (typeof dust !== "undefined") dust.visible = false; worlds.forEach((w) => w.cones.forEach((c) => { c.visible = false; })); }
   worlds.forEach((w) => w.machines.forEach((m) => { if (!m.lab) return; const b = m.lab.userData.s0 || (m.lab.userData.s0 = m.lab.scale.clone()); m.lab.scale.copy(b).multiplyScalar(on ? 1.55 : 1); }));
 }
 function vrMove(dt) {
-  if (!hand.on || (!hand.f && !hand.turn)) return;
-  vrYaw += hand.turn * dt * 1.4;
-  vrFwd.set(0, 0, -1).applyQuaternion(camera.quaternion); vrFwd.y = 0; vrFwd.normalize();
-  vrOff.addScaledVector(vrFwd, hand.f * dt * 2.4);
+  const f = (hand.on ? hand.f : 0) + PAD.f, tn = (hand.on ? hand.turn : 0) + PAD.turn, sd = PAD.sd; if (!f && !tn && !sd) return;
+  vrYaw += tn * dt * 1.4;
+  vrFwd.set(0, 0, -1).applyQuaternion(camera.quaternion); vrFwd.y = 0; vrFwd.normalize(); vrRt.set(-vrFwd.z, 0, vrFwd.x);
+  vrOff.addScaledVector(vrFwd, f * dt * (PAD.run ? 4.5 : 2.4)).addScaledVector(vrRt, sd * dt * 2.4);
   const vp = VPS[vpIdx]; vrOff.x = Math.max(-12 - vp.p[0], Math.min(12 - vp.p[0], vrOff.x)); vrOff.z = Math.max(-2 - vp.p[2], Math.min(14 - vp.p[2], vrOff.z));
 }
 function renderVR(dt, time) {
   vrMove(dt); vrFpsN++; vrFpsT += dt;
-  if (vrFpsT >= 2) { const f = vrFpsN / vrFpsT; vrFpsN = 0; vrFpsT = 0; if (S.fps) document.getElementById("fps").textContent = f.toFixed(0) + " FPS"; if (f < 40 && S.vrScale > 0.5) S.vrScale = Math.max(0.5, +(S.vrScale - 0.1).toFixed(2)); }
+  if (vrFpsT >= 2) { const f = vrFpsN / vrFpsT; vrFpsN = 0; vrFpsT = 0; if (S.fps) document.getElementById("fps").textContent = f.toFixed(0) + " FPS"; if (f < 28 && S.vrScale > 0.75) S.vrScale = Math.max(0.75, +(S.vrScale - 0.05).toFixed(2)); }
   const W = innerWidth, H_ = innerHeight, half = W / 2, vpr = Math.min(window.devicePixelRatio || 1, 2) * S.vrScale;
   ensureEye(Math.max(64, Math.round(half * vpr)), Math.max(64, Math.round(H_ * vpr)));
   camera.aspect = half / H_; camera.fov = S.vfov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
-  vrPanel.visible = true; reticle.visible = true; updateGaze(dt);
+  vrPanel.visible = true; reticle.visible = true; vrHud.visible = true; updateGaze(dt); if (panelAcc > 0.2 || vrHudKey === "") drawVrHud();
   panelAcc += dt; if (panelDirty || panelAcc > 0.25) { drawPanel(); panelAcc = 0; }
   const base = camera.position.clone(), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), sep = S.depth * 0.6;
-  distMat.uniforms.k1.value = 0.44 * S.dist; distMat.uniforms.k2.value = 0.16 * S.dist; distMat.uniforms.aspect.value = half / H_;
+  distMat.uniforms.k1.value = 0.44 * S.dist; distMat.uniforms.k2.value = 0.16 * S.dist; distMat.uniforms.aspect.value = half / H_; distMat.uniforms.texel.value.set(1 / eyeRT.w, 1 / eyeRT.h);
   renderer.setRenderTarget(null); renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H_); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.setClearColor(0x070b11, 1);
   [-1, 1].forEach((sgn, k) => {
     camera.position.copy(base).addScaledVector(right, sgn * sep / 2);
@@ -1105,7 +1121,7 @@ async function enterVR() {
   setTimeout(() => { if (vr && !sensorSeen) sensorless = true; }, 1500);
 }
 function exitVR() {
-  vr = false; vrLite(false); applySettings(); document.body.classList.remove("vr"); if (!walk.gyro) window.removeEventListener("deviceorientation", onOrient, true); vrPanel.visible = false; reticle.visible = false;
+  vr = false; vrLite(false); applySettings(); document.body.classList.remove("vr"); if (!walk.gyro) window.removeEventListener("deviceorientation", onOrient, true); vrPanel.visible = false; reticle.visible = false; vrHud.visible = false;
   camera.quaternion.identity(); document.getElementById("rot").style.display = "none";
   try { if (wakeLock) { wakeLock.release(); wakeLock = null; } if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (_) {}
   renderer.setScissorTest(false); renderer.setRenderTarget(null); renderer.setViewport(0, 0, innerWidth, innerHeight); document.getElementById("fps").style.display = S.fps ? "block" : "none";
@@ -1180,10 +1196,11 @@ function collide(pt) {
 function stepWalk(dt) {
   let f = 0, sd = 0, turn = 0;
   if (keys.KeyW || keys.ArrowUp) f++; if (keys.KeyS || keys.ArrowDown) f--; if (keys.KeyD) sd++; if (keys.KeyA) sd--; if (keys.ArrowLeft || keys.KeyQ) turn++; if (keys.ArrowRight || keys.KeyE) turn--;
-  f += -joy.y + hand.f; sd += joy.x; turn += hand.turn; f = Math.max(-1, Math.min(1, f)); sd = Math.max(-1, Math.min(1, sd));
+  f += -joy.y + hand.f + PAD.f; sd += joy.x + PAD.sd; turn += hand.turn + PAD.turn; f = Math.max(-1, Math.min(1, f)); sd = Math.max(-1, Math.min(1, sd));
+  if (PAD.look) walk.pitch = Math.max(-1.2, Math.min(1.2, walk.pitch + PAD.look * 1.4 * dt)); if (PAD.zoom) walk.fov = Math.max(25, Math.min(90, walk.fov * (1 - PAD.zoom * dt * 1.2)));
   walk.yaw += turn * 1.7 * dt;
   if (hand.zoom) walk.fov = Math.max(25, Math.min(90, walk.fov * (1 - hand.zoom * dt * 1.2)));
-  const hy = walk.gyro && orient ? tmpE.setFromQuaternion(camera.quaternion, "YXZ").y : walk.yaw, sp = (keys.ShiftLeft || keys.ShiftRight) ? 6 : 3.2, sy = Math.sin(hy), cy = Math.cos(hy);
+  const hy = walk.gyro && orient ? tmpE.setFromQuaternion(camera.quaternion, "YXZ").y : walk.yaw, sp = (keys.ShiftLeft || keys.ShiftRight || PAD.run) ? 6 : 3.2, sy = Math.sin(hy), cy = Math.cos(hy);
   const dx = (-sy * f + cy * sd) * sp * dt, dz = (-cy * f - sy * sd) * sp * dt, p0 = {x:walk.x, z:walk.z}, pt = {x:walk.x + dx, z:walk.z + dz};
   collide(pt); walk.x = pt.x; walk.z = pt.z; walk.dist += Math.hypot(walk.x - p0.x, walk.z - p0.z);
 }
@@ -1263,6 +1280,41 @@ function handleLandmarks(lm) {
 }
 window.__holo = holo; window.__hand = handleLandmarks; window.__walk = walk; window.__hs = hand;
 
+
+
+// ---------- χειριστήριο (PS4 / Xbox / οποιοδήποτε Gamepad) ----------
+const PAD = {on:false, f:0, sd:0, turn:0, look:0, rx:0, ry:0, zoom:0, run:false, act:false, prev:[], toast:0};
+function padToast(txt, ms) { const e = document.getElementById("padt"); e.textContent = txt; e.style.display = "block"; clearTimeout(PAD.toast); PAD.toast = setTimeout(() => { e.style.display = "none"; }, ms || 5000); }
+const PADHELP = {el:"🎮 Αριστερός μοχλός = κίνηση · δεξιός = στροφή/ζουμ · ✕ = παύση/play · △ = σενάριο · ◻ = Demo · ○ = έξοδος · L1/R1 = θέση ή χρόνος · Options = περπάτημα", en:"🎮 Left stick = move · right stick = turn/zoom · ✕ = pause/play · △ = scenario · ◻ = Demo · ○ = exit · L1/R1 = view or time · Options = walk"};
+addEventListener("gamepadconnected", () => padToast(PADHELP[lang], 9000));
+const dz = (v) => { const a = Math.abs(v); return a < 0.16 ? 0 : Math.sign(v) * (a - 0.16) / 0.84; };
+function padPress(i) {
+  if (i === 0) { playing = !playing; syncPlay(); }
+  else if (i === 1) { if (vr) exitVR(); else if (DEMO.on) stopDemo(); else if (walk.on) exitWalk(); }
+  else if (i === 2) { if (vr) recenter(); else if (DEMO.on) stopDemo(); else startDemo(); }
+  else if (i === 3) { const m = ["A", "B", "C", "S"]; setMode(m[(m.indexOf(mode) + 1) % 4]); if (!vr) buildUI(); }
+  else if (i === 4 || i === 5) { const d = i === 5 ? 1 : -1; if (vr) { vpIdx = (vpIdx + d + VPS.length) % VPS.length; placePanel(); } else { t = Math.max(150, Math.min(D.H, t + d * 6)); tl.value = t; } }
+  else if (i === 9) { if (!vr) { if (walk.on) exitWalk(); else enterWalk(); } }
+  else if (i === 8) { if (vr) recenter(); }
+  else if (vr && i === 12) { S.vfov = Math.min(110, S.vfov + 3); saveS(); }
+  else if (vr && i === 13) { S.vfov = Math.max(55, S.vfov - 3); saveS(); }
+  else if (vr && i === 14) { S.lens = Math.max(-0.1, +(S.lens - 0.01).toFixed(3)); saveS(); }
+  else if (vr && i === 15) { S.lens = Math.min(0.1, +(S.lens + 0.01).toFixed(3)); saveS(); }
+  else if (vr && i === 6) { S.depth = Math.max(0, +(S.depth - 0.05).toFixed(2)); saveS(); }
+  else if (vr && i === 7) { S.depth = Math.min(1, +(S.depth + 0.05).toFixed(2)); saveS(); }
+}
+function padPoll() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : []; let gp = null; for (const g of pads) if (g && g.connected) { gp = g; break; }
+  PAD.f = PAD.sd = PAD.turn = PAD.look = PAD.rx = PAD.ry = PAD.zoom = 0; PAD.run = false; PAD.act = false;
+  if (!gp) { PAD.on = false; return; } PAD.on = true;
+  const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0), b = gp.buttons;
+  PAD.run = !!(b[7] && b[7].value > 0.5);
+  if (vr) { PAD.f = -ly; PAD.sd = lx; PAD.turn = -rx; }
+  else if (walk.on) { PAD.f = -ly; PAD.sd = lx; PAD.turn = -rx; PAD.look = -ry; }
+  else { PAD.rx = lx; PAD.ry = ly; PAD.zoom = -ry; }
+  PAD.act = !!(lx || ly || rx || ry);
+  b.forEach((bt, i) => { const down = !!bt.pressed; if (down && !PAD.prev[i]) padPress(i); PAD.prev[i] = down; });
+}
 
 // ---------- ήχος (WebAudio, χωρίς αρχεία) ----------
 const AU = {ctx:null, on:false};
@@ -1436,14 +1488,14 @@ function resize() { renderer.setSize(innerWidth, innerHeight, false); if (compos
 addEventListener("resize", resize);
 const clock = new THREE.Clock(); let acc = 0, fpsN = 0, fpsT = 0, downgrades = 0;
 function render() {
-  const dt = Math.min(0.05, clock.getDelta()), time = clock.elapsedTime;
+  const dt = Math.min(0.05, clock.getDelta()), time = clock.elapsedTime; padPoll();
   if (LIVE.on) { t = LIVE.t; tl.value = t; } else if (playing) { t += dt * 2.0 * speedMul; if (t >= D.H) { t = D.H; playing = false; syncPlay(); } tl.value = t; }
   if (tour && !vr) { cam.th += dt * 0.16; cam.ph = 1.0 + Math.sin(time * 0.25) * 0.18; }
   worlds.forEach((w) => { updateWorld(w, dt, time); drawTitle(w, T_()[w.key]); });
   { const a = dustG.attributes.position, ar = a.array; for (let k = 0; k < DUST_N; k++) { ar[k*3+1] += dt * (0.05 + (k % 7) * 0.012); ar[k*3] += Math.sin(time * 0.2 + k) * dt * 0.05; if (ar[k*3+1] > 7) ar[k*3+1] = 0; } a.needsUpdate = true; }
   acc += dt; if (acc > 0.1) { acc = 0; hud(); }
   demoFrame(dt);
-  if (walk.on && !vr) stepWalk(dt); else if (hand.on && !vr) { cam.th -= hand.rx * dt * 1.8; cam.ph = Math.max(0.25, Math.min(1.5, cam.ph - hand.ry * dt * 1.2)); cam.r = Math.max(6, Math.min(40, cam.r * (1 - hand.zoom * dt * 1.2))); if (hand.rx || hand.ry) { tour = false; syncTour(); } }
+  if (walk.on && !vr) stepWalk(dt); else if ((hand.on || PAD.act) && !vr) { const rx = hand.rx + PAD.rx, ry = hand.ry + PAD.ry, zm = hand.zoom + PAD.zoom; cam.th -= rx * dt * 1.8; cam.ph = Math.max(0.25, Math.min(1.5, cam.ph - ry * dt * 1.2)); cam.r = Math.max(6, Math.min(48, cam.r * (1 - zm * dt * 1.2))); if (rx || ry) { tour = false; syncTour(); } }
   applyCamera(); audioUpdate(time);
   fpsN++; fpsT += dt;
   if (fpsT >= 2) { const f = fpsN / fpsT; fpsN = 0; fpsT = 0; const fe = document.getElementById("fps"); if (S.fps) fe.textContent = f.toFixed(0) + " FPS";

@@ -168,7 +168,7 @@ const PRESETS = {
   medium:{ao:false, reflect:false, shadows:true,  post:true,  bloom:false, msaa:2, env:true,  particles:true,  shafts:false, scale:1,    shadowRes:1024},
   high:  {ao:true, reflect:false, shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:1,    shadowRes:2048},
   ultra: {ao:true, reflect:true, shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:1.5,  shadowRes:4096}};
-let S = Object.assign({preset:LOW ? "low" : "auto", fps:false, vrScale:0.9, depth:0.1, dist:0.8, lens:0, vfov:72, vrv:3}, PRESETS[MOBILE ? "medium" : "high"]);
+let S = Object.assign({preset:LOW ? "low" : "auto", fps:false, vrScale:0.9, depth:0.1, dist:0.8, lens:0, vfov:72, vrv:3, vhud:false}, PRESETS[MOBILE ? "medium" : "high"]);
 try { const sv = JSON.parse(localStorage.getItem("sft3d") || "null"); if (sv && !LOW) { if (sv.vrv !== 3) { delete sv.lens; delete sv.depth; delete sv.dist; delete sv.vfov; delete sv.vrScale; } Object.assign(S, sv); } } catch (e) {}
 let autoLevel = MOBILE ? "medium" : "high", G = null, envTex = null;
 const saveS = () => { try { localStorage.setItem("sft3d", JSON.stringify(S)); } catch (e) {} };
@@ -204,7 +204,7 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 70), floorMat); floor.r
 const grid = new THREE.GridHelper(90, 90, 0x1b2638, 0x121b29); grid.position.y = 0.012; grid.material.transparent = true; grid.material.opacity = 0.22; scene.add(grid);
 
 // αντανάκλαση πατώματος (μόνο Ultra) + λεκέδες/γρατζουνιές πάνω στο πάτωμα
-const mirror = new THREE.Reflector(new THREE.PlaneGeometry(90, 70), {color:0x7f95bb, textureWidth:Math.min(1024, Math.floor(innerWidth * 0.6)), textureHeight:Math.min(1024, Math.floor(innerHeight * 0.6)), clipBias:0.003});
+const mirror = new THREE.Reflector(new THREE.PlaneGeometry(90, 70), {color:0x566a8c, textureWidth:Math.min(1024, Math.floor(innerWidth * 0.6)), textureHeight:Math.min(1024, Math.floor(innerHeight * 0.6)), clipBias:0.003});
 mirror.rotation.x = -Math.PI / 2; mirror.position.y = -0.004; mirror.visible = false; scene.add(mirror);
 (function floorDecals() {
   const W = 2048, H = 1536, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"); let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
@@ -265,7 +265,7 @@ function applySettings() {
   renderer.shadowMap.enabled = G.shadows; sun.castShadow = G.shadows;
   if (sun.shadow.mapSize.x !== G.shadowRes) { sun.shadow.mapSize.set(G.shadowRes, G.shadowRes); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   scene.environment = G.env ? envTex : null;
-  mirror.visible = !!G.reflect && !vr; floorMat.transparent = !!G.reflect; floorMat.opacity = G.reflect ? 0.8 : 1; floorMat.depthWrite = true;
+  mirror.visible = !!G.reflect && !vr; floorMat.transparent = !!G.reflect; floorMat.opacity = G.reflect ? 0.86 : 1; floorMat.depthWrite = true;
   scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
   if (typeof dust !== "undefined") dust.visible = G.particles;
   if (typeof worlds !== "undefined") worlds.forEach((w) => w.cones.forEach((c) => { c.visible = G.shafts; }));
@@ -1028,7 +1028,7 @@ const distMat = new THREE.ShaderMaterial({
 distScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), distMat));
 
 // πίνακας ελέγχου μέσα στον χώρο (με το βλέμμα)
-const PCW = 1024, PCH = 600, panelC = document.createElement("canvas"); panelC.width = PCW; panelC.height = PCH;
+const PCW = 1024, PCH = 720, panelC = document.createElement("canvas"); panelC.width = PCW; panelC.height = PCH;
 const panelTex = new THREE.CanvasTexture(panelC);
 const vrPanel = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 3.0 * PCH / PCW), new THREE.MeshBasicMaterial({map:panelTex, transparent:true, depthTest:false}));
 vrPanel.renderOrder = 30; vrPanel.visible = false; scene.add(vrPanel);
@@ -1050,6 +1050,7 @@ const BTN = [
   {id:"d0", x:420, y:450, w:190, h:110, label:() => lang === "el" ? "Βάθος 0 (μονό)" : "Depth 0 (mono)", act:() => { S.depth = 0; saveS(); }},
   {id:"fov", x:620, y:450, w:190, h:110, label:() => "FOV " + S.vfov + "°", act:() => { S.vfov = S.vfov <= 55 ? 80 : S.vfov - 5; saveS(); }},
   {id:"rst", x:820, y:450, w:184, h:110, label:() => lang === "el" ? "Επαναφορά" : "Reset", act:() => { S.depth = 0.1; S.dist = 0.8; S.lens = 0; S.vfov = 72; saveS(); }},
+  {id:"hudb", x:20, y:570, w:190, h:110, label:() => (lang === "el" ? "Ένδειξη " : "Readout ") + (S.vhud ? "ON" : "OFF"), act:() => { S.vhud = !S.vhud; saveS(); }},
   {id:"spd", x:820, y:330, w:184, h:110, label:() => SETS[lang].p_speed + " ×" + speedMul, act:() => { speedMul = SPEEDS_V[(SPEEDS_V.indexOf(speedMul) + 1) % 3]; }},
 ];
 let gazeBtn = null, gazeT = 0, panelDirty = true, panelAcc = 0;
@@ -1117,7 +1118,7 @@ function renderVR(dt, time) {
   const W = innerWidth, H_ = innerHeight, half = W / 2, vpr = Math.min(window.devicePixelRatio || 1, 2) * S.vrScale;
   ensureEye(Math.max(64, Math.round(half * vpr)), Math.max(64, Math.round(H_ * vpr)));
   camera.aspect = half / H_; camera.fov = S.vfov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
-  vrPanel.visible = true; reticle.visible = true; vrHud.visible = true; updateGaze(dt); if (panelAcc > 0.2 || vrHudKey === "") drawVrHud();
+  vrPanel.visible = true; reticle.visible = true; vrHud.visible = !!S.vhud; updateGaze(dt); if (panelAcc > 0.2 || vrHudKey === "") drawVrHud();
   panelAcc += dt; if (panelDirty || panelAcc > 0.25) { drawPanel(); panelAcc = 0; }
   const base = camera.position.clone(), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), sep = S.depth * 0.6;
   distMat.uniforms.k1.value = 0.44 * S.dist; distMat.uniforms.k2.value = 0.16 * S.dist; distMat.uniforms.aspect.value = half / H_; distMat.uniforms.texel.value.set(1 / eyeRT.w, 1 / eyeRT.h);
@@ -1316,6 +1317,7 @@ function padPress(i) {
   else if (i === 4 || i === 5) { const d = i === 5 ? 1 : -1; if (vr) { vpIdx = (vpIdx + d + VPS.length) % VPS.length; placePanel(); } else { t = Math.max(150, Math.min(D.H, t + d * 6)); tl.value = t; } }
   else if (i === 9) { if (!vr) { if (walk.on) exitWalk(); else enterWalk(); } }
   else if (i === 8) { if (vr) recenter(); }
+  else if (vr && i === 10) { S.vhud = !S.vhud; saveS(); }
   else if (vr && i === 12) { S.vfov = Math.min(110, S.vfov + 3); saveS(); }
   else if (vr && i === 13) { S.vfov = Math.max(55, S.vfov - 3); saveS(); }
   else if (vr && i === 14) { S.lens = Math.max(-0.1, +(S.lens - 0.01).toFixed(3)); saveS(); }

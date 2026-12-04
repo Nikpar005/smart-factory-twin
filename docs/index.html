@@ -772,7 +772,8 @@ const STEAM = {puffs:[], eng:null, sit:null}, CLOCK = {cv:null, tex:null, key:""
       const head = new THREE.Group(); head.position.set(0, 0.62, 0.02); torso.add(head);
       head.add(new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 12), skinM), new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), hairM), new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10, 0, Math.PI * 2, Math.PI * 0.2, Math.PI * 0.55), hoodM));
       head.children[2].position.set(0, 0.0, -0.07); head.children[1].position.y = 0.02;
-      const arms = [-1, 1].map((sx) => { const a = new THREE.Group(); a.position.set(sx * 0.27, 0.5, 0); a.add(box(0.1, 0.5, 0.11, hoodM, 0, -0.25, 0)); torso.add(a); a.rotation.x = -1.05; a.rotation.z = sx * -0.12; return a; });
+      const arms = [-1, 1].map((sx) => { const a = new THREE.Group(); a.position.set(sx * 0.27, 0.5, 0); if (sx > 0) { a.add(box(0.1, 0.28, 0.11, hoodM, 0, -0.14, 0)); const fo = new THREE.Group(); fo.position.y = -0.28; fo.add(box(0.09, 0.26, 0.1, hoodM, 0, -0.13, 0), new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), skinM)); fo.children[1].position.y = -0.29; a.add(fo); a.userData.fo = fo; fo.rotation.x = -1.9; a.rotation.x = -1.0; a.rotation.z = -0.3; }
+        else { a.add(box(0.1, 0.5, 0.11, hoodM, 0, -0.25, 0)); a.rotation.x = -1.05; a.rotation.z = -0.12 * sx; } torso.add(a); return a; });
       const ph = new THREE.Group(); ph.position.set(0.0, 0.66, 0.3); ph.rotation.x = -2.0; ph.add(box(0.1, 0.18, 0.012, darkM, 0, 0, 0));
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.16), new THREE.MeshBasicMaterial({color:new THREE.Color(0x9fd8ff).multiplyScalar(1.6), side:THREE.DoubleSide})); scr.position.z = 0.008; ph.add(scr);
       const thumb = box(0.022, 0.04, 0.02, skinM, 0.0, -0.02, 0.02); ph.add(thumb); body.add(ph);
@@ -1827,7 +1828,7 @@ function render() {
     Z.torso.rotation.x = 0.38 + Math.sin(n * 0.8) * 0.03 - g * 0.15; Z.head.rotation.x = 0.62 + Math.sin(n * 1.3) * 0.05 - g * 0.7; Z.head.rotation.y = Math.sin(n * 0.37) * 0.12 + g * Math.sin(n * 0.2) * 0.5;
     Z.th[1].hp.rotation.x = Math.sin(n * 7.5) * 0.05; Z.th[1].shoe.rotation.x = Math.sin(n * 9) * 0.18; Z.th[0].hp.rotation.x = Math.sin(n * 0.6) * 0.02;
     Z.sg.rotation.y = 0.35 + Math.sin(n * 0.31) * 0.12 + g * 0.08; Z.body.position.x = Math.sin(n * 0.5) * 0.015; Z.body.position.y = Math.sin(n * 1.6) * 0.004;
-    Z.arms[0].rotation.x = -1.05 + Math.sin(n * 1.1) * 0.03; Z.arms[1].rotation.x = -1.05 + Math.sin(n * 2.5) * 0.04; Z.thumb.position.y = -0.02 + Math.sin(n * 2.4) * 0.035;
+    Z.arms[0].rotation.x = -1.05 + Math.sin(n * 1.1) * 0.03; Z.arms[1].rotation.x = -1.0 + Math.sin(n * 0.7) * 0.02; Z.arms[1].userData.fo.rotation.x = -1.9 + Math.sin(n * 0.9) * 0.05 - g * 0.1; Z.head.rotation.z = Math.sin(n * 0.5) * 0.05; Z.thumb.position.y = -0.02 + Math.sin(n * 2.4) * 0.035;
     Z.scr.material.color.setRGB(0.7 + 0.5 * Math.abs(Math.sin(n * 0.9)), 1.2, 1.6); Z.glow.material.opacity = 0.35 + 0.2 * Math.abs(Math.sin(n * 1.7)) + 0.2 * Math.random() * (Math.sin(n * 2.4) > 0.9 ? 1 : 0); }
   if (STEAM.eng) { const k = STEAM.eng; k.armR.rotation.x = -1.0 + Math.sin(time * 3) * 0.12; k.armL.rotation.x = -0.9; k.head.rotation.x = 0.1 + Math.sin(time * 0.7) * 0.15; }
   applyCamera(); audioUpdate(time);

@@ -176,10 +176,10 @@ renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 renderer.shadowMap.enabled = !LOW; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x070b11);
-scene.fog = new THREE.FogExp2(0x070b11, 0.022);
+scene.background = new THREE.Color(0x0d1626);
+scene.fog = new THREE.FogExp2(0x0d1626, 0.016);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 140);
-scene.add(new THREE.HemisphereLight(0x6f88b3, 0x070a10, 0.3));
+scene.add(new THREE.HemisphereLight(0x9bb4e0, 0x1a2436, 0.62));
 const sun = new THREE.DirectionalLight(0xdbe6ff, 0.85); sun.position.set(7, 15, 9); sun.castShadow = !LOW;
 sun.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048);
 Object.assign(sun.shadow.camera, {left:-17, right:17, top:15, bottom:-15, near:1, far:45});
@@ -192,17 +192,17 @@ function noiseCanvas(w, h, base, spread, speck) {
   for (let i = 0; i < w * h / 6; i++) { const v = Math.random() * spread; g.fillStyle = `rgba(${speck},${(Math.random() * 0.12).toFixed(3)})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2); }
   return c;
 }
-const floorTex = new THREE.CanvasTexture(noiseCanvas(512, 512, "#121a26", 1, "150,170,200"));
+const floorTex = new THREE.CanvasTexture(noiseCanvas(512, 512, "#27364d", 1, "170,190,220"));
 floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(14, 10); floorTex.anisotropy = 4;
-const floorMat = new THREE.MeshStandardMaterial({map:floorTex, color:0x9aa4b4, metalness:0.4, roughness:0.5, envMapIntensity:0.6});
+const floorMat = new THREE.MeshStandardMaterial({map:floorTex, color:0x8693ad, metalness:0.3, roughness:0.55, envMapIntensity:0.6});
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 70), floorMat); floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
-const grid = new THREE.GridHelper(90, 90, 0x1b2638, 0x121b29); grid.position.y = 0.012; grid.material.transparent = true; grid.material.opacity = 0.55; scene.add(grid);
+const grid = new THREE.GridHelper(90, 90, 0x1b2638, 0x121b29); grid.position.y = 0.012; grid.material.transparent = true; grid.material.opacity = 0.22; scene.add(grid);
 
 // αντανακλάσεις μετάλλου: μικρό περιβάλλον με πάνελ φωτός
 (function makeEnv() {
   const es = new THREE.Scene();
   const dome = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 16), new THREE.MeshBasicMaterial({side:THREE.BackSide, vertexColors:true}));
-  const pos = dome.geometry.attributes.position, cols = [], c0 = new THREE.Color(0x04070b), c1 = new THREE.Color(0x24344f), cc = new THREE.Color();
+  const pos = dome.geometry.attributes.position, cols = [], c0 = new THREE.Color(0x0b1424), c1 = new THREE.Color(0x3d5682), cc = new THREE.Color();
   for (let i = 0; i < pos.count; i++) { cc.copy(c0).lerp(c1, Math.pow((pos.getY(i) / 40 + 1) / 2, 1.6)); cols.push(cc.r, cc.g, cc.b); }
   dome.geometry.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3)); es.add(dome);
   [[0, 24, 0, 30, 2.2, 0xdbe6ff, 2.2], [-18, 14, 12, 3, 12, 0x9ec2ff, 1.4], [18, 12, -10, 3, 14, 0xffd9a8, 1.0], [0, 10, 30, 26, 3, 0xcfe0ff, 1.2]].forEach(([x, y, z, w, h, col, k]) => {
@@ -269,7 +269,7 @@ function stripeTex() {
 }
 const metal = new THREE.MeshStandardMaterial({color:0x56627a, metalness:0.85, roughness:0.36, envMapIntensity:1.25});
 const metalL = new THREE.MeshStandardMaterial({color:0xaab6c8, metalness:0.95, roughness:0.2, envMapIntensity:1.4});
-const body = new THREE.MeshStandardMaterial({color:0x222c3b, metalness:0.5, roughness:0.5, envMapIntensity:1.0});
+const body = new THREE.MeshStandardMaterial({color:0x35557f, metalness:0.5, roughness:0.5, envMapIntensity:1.0});
 const accent = new THREE.MeshStandardMaterial({color:0x2f6fe0, metalness:0.4, roughness:0.38, emissive:0x1d4ed8, emissiveIntensity:0.22, envMapIntensity:1.2});
 function hazardTex() {
   const c = document.createElement("canvas"); c.width = 256; c.height = 32; const g = c.getContext("2d"); g.fillStyle = "#e0a800"; g.fillRect(0, 0, 256, 32);
@@ -406,7 +406,7 @@ function makeWorkers(grp) {
     {wk:makeWorker(0x22c55e, 0xfacc15, 8, -3.6), type:"patrol", z:-3.6, dir:1, sp:0.9},
     {wk:makeWorker(0x38bdf8, 0xf8fafc, 2, 5.6), type:"patrol", z:5.6, dir:1, sp:0.7},
     {wk:makeWorker(0xef4444, 0xfacc15, 0, 4.0), type:"op", gx:0, gz:4.0, sp:1.7}];
-  list.forEach((o) => grp.add(o.wk.g)); return list;
+  list.forEach((o, i) => { grp.add(o.wk.g); if (o.type === "patrol" && i < 2) { o.carry = true; o.wk.rot.add(box(0.32, 0.28, 0.32, boxMat, 0, 1.0, 0.34)); } }); return list;
 }
 const angd = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 const RANK = {ok:0, warn:1, maint:2, alarm:3, fail:4};
@@ -426,7 +426,7 @@ function updateWorkers(w, dt, time, tt) {
     else if (face !== null) k.yaw += angd(k.yaw, face) * Math.min(1, dt * 5);
     if (mv) k.phase += dt * o.sp * go * 5.2;
     const sw = mv ? Math.sin(k.phase) * 0.55 : 0;
-    k.legL.rotation.x = sw; k.legR.rotation.x = -sw; k.armL.rotation.x = -sw * 0.8; k.armR.rotation.x = sw * 0.8;
+    k.legL.rotation.x = sw; k.legR.rotation.x = -sw; k.armL.rotation.x = o.carry ? -1.05 : -sw * 0.8; k.armR.rotation.x = o.carry ? -1.05 : sw * 0.8;
     k.rot.position.y = mv ? Math.abs(Math.sin(k.phase)) * 0.035 : Math.sin(time * 1.6 + k.phase) * 0.004;
     if (o.type === "op" && !mv && face !== null && br > 0) { k.armR.rotation.x = -1.25 + Math.sin(time * 3.4) * 0.18; k.armL.rotation.x = -0.35; k.head.rotation.x = 0.3 + Math.sin(time * 1.2) * 0.05; }
     else k.head.rotation.x = 0;
@@ -519,6 +519,142 @@ function drawShap(m, rows) {
   g.fillStyle = "#8A97A8"; g.font = "16px Inter, sans-serif"; g.fillText(lang === "el" ? "κόκκινο = τραβά την RUL προς τη βλάβη" : "red = pulls RUL toward failure", 16, H - 12);
   m.shp.userData.tex.needsUpdate = true;
 }
+// ---------- ζωντανό εργοστάσιο: αίθουσα, ράφια, φορτηγά, κλαρκ, εργάτες ----------
+const palletM = new THREE.MeshStandardMaterial({color:0xb08a52, roughness:0.9});
+const blueM = new THREE.MeshStandardMaterial({color:0x2f7bff, metalness:0.35, roughness:0.45, emissive:0x0a2a66, emissiveIntensity:0.2});
+const yellowM = new THREE.MeshStandardMaterial({color:0xffc928, metalness:0.25, roughness:0.45, emissive:0x3a2a00, emissiveIntensity:0.15});
+const whiteM = new THREE.MeshStandardMaterial({color:0xeef3fa, metalness:0.1, roughness:0.55});
+const cabM = new THREE.MeshStandardMaterial({color:0xff7a1f, metalness:0.4, roughness:0.4, emissive:0x401800, emissiveIntensity:0.15});
+const windM = new THREE.MeshStandardMaterial({color:0x0e2a44, metalness:0.9, roughness:0.1, emissive:0x1a6fa8, emissiveIntensity:0.5});
+const lampM = new THREE.MeshBasicMaterial({color:new THREE.Color(0xfff2c8).multiplyScalar(2.2)});
+function signSprite(txt, col, w, h) {
+  const s = label(w, h), c = s.userData.canvas, g = c.getContext("2d"), W = c.width / c.K, H = c.height / c.K; g.setTransform(c.K, 0, 0, c.K, 0, 0);
+  g.fillStyle = "rgba(8,16,30,.88)"; g.fillRect(0, 0, W, H); g.fillStyle = col; g.fillRect(0, 0, 10, H); g.fillRect(0, H - 6, W, 6);
+  let fs = Math.round(H * 0.5); g.font = "700 " + fs + "px Inter, sans-serif"; while (g.measureText(txt).width > W - 40 && fs > 12) { fs -= 2; g.font = "700 " + fs + "px Inter, sans-serif"; }
+  g.fillStyle = "#F4F8FF"; g.textAlign = "center"; g.fillText(txt, W / 2 + 4, H / 2 + fs * 0.35); s.userData.tex.needsUpdate = true; return s;
+}
+function makePallet() {
+  const g = new THREE.Group(); g.add(box(1.0, 0.1, 0.8, palletM, 0, 0.05, 0)); const bs = [];
+  for (let k = 0; k < 12; k++) { const b = box(0.3, 0.26, 0.3, boxMat, ((k % 3) - 1) * 0.32, 0.23 + Math.floor(k / 6) * 0.27, (Math.floor(k / 3) % 2 - 0.5) * 0.34); b.castShadow = true; g.add(b); bs.push(b); }
+  g.userData.set = (n) => bs.forEach((b, k) => { b.visible = k < n; }); return g;
+}
+function makeTruck() {
+  const g = new THREE.Group(), T = (w, h, d, m, x, y, z) => { const o = box(w, h, d, m, x, y, z); o.castShadow = true; g.add(o); return o; };
+  T(6.6, 0.22, 2.5, whiteM, -3.3, 0.62, 0); T(6.5, 0.12, 2.6, whiteM, -3.25, 3.3, 0); T(6.5, 2.6, 0.08, whiteM, -3.25, 1.95, -1.25); T(0.08, 2.6, 2.5, whiteM, -6.5, 1.95, 0);
+  T(6.5, 0.22, 2.64, blueM, -3.25, 3.42, 0); T(6.6, 0.16, 2.54, blueM, -3.3, 0.5, 0);
+  [0, -3.25, -6.5].forEach((x) => T(0.1, 2.6, 0.1, metalL, x, 1.95, 1.25)); T(7.6, 0.2, 1.6, darkM, -3.8, 0.4, 0);
+  [-1.0, -2.2, -5.3].forEach((x) => [-1.05, 1.05].forEach((z) => { const w = cyl(0.36, 0.36, 0.32, bootM, x, 0.36, z, 16); w.rotation.x = Math.PI / 2; g.add(w); }));
+  T(1.7, 1.9, 2.4, cabM, -7.6, 1.55, 0); T(0.06, 0.8, 2.1, windM, -8.47, 2.0, 0); [-0.8, 0.8].forEach((z) => T(0.06, 0.2, 0.3, lampM, -8.47, 1.0, z));
+  const pal = [-1.4, -3.3, -5.2].map((x) => { const p = makePallet(); p.position.set(x, 0.73, 0); p.userData.set(12); g.add(p); return p; });
+  return {g, pal};
+}
+function makeFork() {
+  const g = new THREE.Group(), rot = new THREE.Group(); g.add(rot); const A = (w, h, d, m, x, y, z) => { const o = box(w, h, d, m, x, y, z); o.castShadow = true; rot.add(o); return o; };
+  A(1.0, 0.5, 1.5, yellowM, 0, 0.55, -0.15); A(0.96, 0.45, 0.5, darkM, 0, 0.5, -0.95);
+  [-0.45, 0.45].forEach((x) => { A(0.06, 1.5, 0.06, darkM, x, 1.55, -0.55); A(0.06, 1.5, 0.06, darkM, x, 1.55, 0.35); }); A(1.0, 0.06, 1.0, darkM, 0, 2.3, -0.1);
+  [[-0.5, 0.55], [0.5, 0.55], [-0.5, -0.6], [0.5, -0.6]].forEach(([x, z]) => { const w = cyl(0.24, 0.24, 0.18, bootM, x, 0.24, z, 12); w.rotation.z = Math.PI / 2; rot.add(w); });
+  [-0.28, 0.28].forEach((x) => A(0.07, 1.9, 0.07, metalL, x, 1.05, 0.8));
+  const lift = new THREE.Group(); lift.position.set(0, 0.1, 0.85); rot.add(lift); [-0.3, 0.3].forEach((x) => lift.add(box(0.1, 0.05, 1.1, metalL, x, 0, 0.55))); lift.add(box(0.8, 0.5, 0.06, metalL, 0, 0.3, 0.02));
+  const carry = makePallet(); carry.position.set(0, 0.08, 0.58); carry.userData.set(12); carry.visible = false; lift.add(carry);
+  const dr = makeWorker(0x3b82f6, 0xfacc15, 0, 0); dr.g.position.set(0, 0.42, -0.25); dr.g.scale.setScalar(0.82); dr.armL.rotation.x = dr.armR.rotation.x = -0.9; rot.add(dr.g);
+  const sm = new THREE.MeshStandardMaterial({color:0xff9a1f, emissive:0xff9a1f, emissiveIntensity:1.6}), st = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), sm); st.position.set(0, 2.4, -0.1); rot.add(st);
+  return {g, rot, lift, carry, sm, x:0, z:0, yaw:0, steps:[], si:0, wait:0, busy:false, liftT:0.1, onDone:null};
+}
+function stepFork(f, dt, go) {
+  f.lift.position.y += (f.liftT - f.lift.position.y) * Math.min(1, dt * 3 * (go ? 1 : 0));
+  if (!f.busy) { f.g.position.set(f.x, 0, f.z); f.rot.rotation.y = f.yaw; return; }
+  const s = f.steps[f.si]; if (!s.began) { s.began = true; if (s.lt !== undefined) f.liftT = s.lt; }
+  const dx = s.x - f.x, dz = s.z - f.z, d = Math.hypot(dx, dz);
+  if (d > 0.04) { if (go) { const k = Math.min(1, 2.3 * dt * go / d); f.x += dx * k; f.z += dz * k; } const ty = s.face !== undefined ? s.face : Math.atan2(dx, dz); f.yaw += angd(f.yaw, ty) * Math.min(1, dt * 5); }
+  else { if (s.fn && !s.done) { s.done = true; s.fn(); } s.wait = (s.wait === undefined ? (s.w || 0) : s.wait) - dt * go; if (s.wait <= 0) { f.si++; if (f.si >= f.steps.length) { f.busy = false; if (f.onDone) f.onDone(); } } }
+  f.g.position.set(f.x, 0, f.z); f.rot.rotation.y = f.yaw; const on = Math.sin(performance.now() / 110) > 0 ? 1.6 : 0.2; f.sm.emissiveIntensity = on;
+}
+function startSteps(f, steps, onDone) { steps.forEach((s) => { s.began = false; s.done = false; s.wait = undefined; }); f.steps = steps; f.si = 0; f.busy = true; f.onDone = onDone; }
+// εργάτης που μεταφέρει κουτιά από το σημείο Α στο Β
+function makeHandler(grp, x, z, A, B, period) {
+  const wk = makeWorker(0xf97316, 0xf8fafc, x, z); grp.add(wk.g); wk.yaw = Math.atan2((A[0] + B[0]) / 2 - x, (A[2] + B[2]) / 2 - z);
+  const bx = box(0.3, 0.26, 0.3, boxMat, 0, 0, 0); bx.visible = false; grp.add(bx);
+  return {wk, bx, A, B, period, t:0, cnt:0};
+}
+function stepHandler(h, dt, go, run, onPlace) {
+  const k = h.wk; k.g.position.set(k.x, 0, k.z); k.rot.rotation.y = k.yaw;
+  if (!run) { h.bx.visible = false; k.armL.rotation.x = k.armR.rotation.x = 0; return; }
+  h.t += dt * go; const c = Math.floor(h.t / h.period), u = (h.t % h.period) / h.period; if (c > h.cnt) { h.cnt = c; onPlace(); }
+  if (u < 0.25) { const a = u / 0.25; k.armL.rotation.x = k.armR.rotation.x = -1.3 * a; h.bx.visible = false; }
+  else if (u < 0.8) { const a = (u - 0.25) / 0.55; k.armL.rotation.x = k.armR.rotation.x = -1.1; h.bx.visible = true; h.bx.position.set(h.A[0] + (h.B[0] - h.A[0]) * a, h.A[1] + (h.B[1] - h.A[1]) * a + Math.sin(a * Math.PI) * 0.45, h.A[2] + (h.B[2] - h.A[2]) * a); }
+  else { const a = (u - 0.8) / 0.2; k.armL.rotation.x = k.armR.rotation.x = -1.1 * (1 - a); h.bx.visible = a < 0.3; }
+}
+const RIN = -15.0, ROUT = 15.0, PX = [-1.4, -3.3, -5.2], ease = (u) => u * u * (3 - 2 * u);
+function makeEnv(grp) {
+  const E = {};
+  // ζώνες δαπέδου
+  [[-17, 0x1b4fa8], [17, 0x14803d]].forEach(([x, c]) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(13, 9), new THREE.MeshBasicMaterial({color:c, transparent:true, opacity:0.32})); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.025, 0); grp.add(p); });
+  const lane = new THREE.Mesh(new THREE.PlaneGeometry(22, 1.5), new THREE.MeshBasicMaterial({color:0x1faa59, transparent:true, opacity:0.28})); lane.rotation.x = -Math.PI / 2; lane.position.set(0, 0.026, 4.5); grp.add(lane);
+  const s1 = signSprite(lang === "el" ? "ΠΑΡΑΛΑΒΗ ΥΛΙΚΩΝ" : "RECEIVING", "#3B82F6", 4.2, 0.8), s2 = signSprite(lang === "el" ? "ΑΠΟΣΤΟΛΗ" : "SHIPPING", "#22C55E", 3.4, 0.8);
+  s1.position.set(-17, 5.2, 3.8); s2.position.set(17, 5.2, 3.8); grp.add(s1, s2);
+  E.tin = makeTruck(); E.tin.g.position.set(RIN - 30, 0, 0); grp.add(E.tin.g);
+  E.tout = makeTruck(); E.tout.g.scale.x = -1; E.tout.g.position.set(ROUT + 30, 0, 0); E.tout.pal.forEach((p) => { p.visible = false; }); grp.add(E.tout.g);
+  E.F1 = makeFork(); E.F1.x = -12.4; E.F1.z = -2.6; grp.add(E.F1.g); E.F2 = makeFork(); E.F2.x = 12.4; E.F2.z = -2.6; grp.add(E.F2.g);
+  E.buf = makePallet(); E.buf.position.set(-12.4, 0, 1.25); E.buf.userData.set(8); grp.add(E.buf); E.bn = 8;
+  E.opal = makePallet(); E.opal.position.set(12.4, 0, 1.25); E.opal.userData.set(0); grp.add(E.opal); E.on = 0;
+  [[-13.6, 3.4], [-15.0, 3.4], [13.8, 3.4], [15.2, 3.4]].forEach(([x, z]) => { const p = makePallet(); p.position.set(x, 0, z); p.rotation.y = (x * 7 % 3) * 0.1; p.userData.set(6 + Math.abs(Math.round(x)) % 7); grp.add(p); });
+  E.feed = makeHandler(grp, -10.7, 1.9, [-12.4, 0.95, 1.25], [-10.6, 0.7, 0], 2.6);
+  E.pack = makeHandler(grp, 11.5, 1.9, [10.7, 0.7, 0], [12.4, 0.95, 1.25], 2.6);
+  // επιθεωρητής και συσκευαστής δίπλα στα μηχανήματα
+  E.insp = makeWorker(0x14b8a6, 0xf8fafc, XS[2] + 0.95, 2.9); E.insp.yaw = Math.PI; grp.add(E.insp.g); const tab = box(0.34, 0.24, 0.03, new THREE.MeshBasicMaterial({color:new THREE.Color(0x22d3ee).multiplyScalar(1.5)}), 0, 1.1, 0.36); E.insp.rot.add(tab);
+  E.pk = makeWorker(0xa855f7, 0xf8fafc, XS[3] + 0.95, 2.9); E.pk.yaw = Math.PI; grp.add(E.pk.g);
+  E.I = {st:"away", t:7, n:0}; E.O = {st:"away", t:5, n:0}; return E;
+}
+function updateEnv(w, dt, time) {
+  const E = w.env, go = playing ? speedMul : 0, d = dt * go;
+  // εισερχόμενο φορτηγό
+  { const I = E.I; I.t += d; let off = 30;
+    if (I.st === "away") { if (I.t >= 8) { I.st = "arrive"; I.t = 0; I.n = 0; E.tin.pal.forEach((p) => { p.visible = true; }); } }
+    else if (I.st === "arrive") { off = 30 * (1 - ease(Math.min(1, I.t / 6))); if (I.t >= 6) { I.st = "unload"; I.t = 0; } }
+    else if (I.st === "unload") { off = 0; if (!E.F1.busy && I.n < 3 && E.bn <= 4) { const k = I.n, xp = RIN + PX[k];
+        startSteps(E.F1, [{x:RIN + 1.6, z:0, face:-Math.PI / 2, lt:0.65}, {x:xp + 1.55, z:0, face:-Math.PI / 2, w:0.6, fn:() => { E.tin.pal[k].visible = false; E.F1.carry.visible = true; E.F1.liftT = 0.85; }}, {x:RIN + 1.6, z:0, face:-Math.PI / 2, lt:0.5},
+          {x:-12.4, z:-1.6, face:0}, {x:-12.4, z:-0.2, face:0, lt:0.1, w:0.7, fn:() => { E.F1.carry.visible = false; E.bn = 12; E.buf.userData.set(12); }}, {x:-12.4, z:-2.6, face:0}], () => { I.n++; }); }
+      if (I.n >= 3 && !E.F1.busy) { I.st = "leave"; I.t = 0; } }
+    else if (I.st === "leave") { off = 30 * ease(Math.min(1, I.t / 6)); if (I.t >= 6) { I.st = "away"; I.t = 0; } }
+    E.tin.g.position.x = RIN - off; }
+  // εξερχόμενο φορτηγό
+  { const O = E.O; O.t += d; let off = 30;
+    if (O.st === "away") { if (O.t >= 8) { O.st = "arrive"; O.t = 0; O.n = 0; E.tout.pal.forEach((p) => { p.visible = false; }); } }
+    else if (O.st === "arrive") { off = 30 * (1 - ease(Math.min(1, O.t / 6))); if (O.t >= 6) { O.st = "load"; O.t = 0; } }
+    else if (O.st === "load") { off = 0; if (!E.F2.busy && O.n < 3 && E.on >= 12) { const k = O.n, xp = ROUT - PX[k];
+        startSteps(E.F2, [{x:12.4, z:-1.6, face:0, lt:0.1}, {x:12.4, z:-0.2, face:0, w:0.6, fn:() => { E.on = 0; E.opal.userData.set(0); E.F2.carry.visible = true; E.F2.liftT = 0.5; }}, {x:12.4, z:-1.6, face:0}, {x:ROUT - 1.6, z:0, face:Math.PI / 2, lt:0.75},
+          {x:xp - 1.55, z:0, face:Math.PI / 2, w:0.6, fn:() => { E.tout.pal[k].visible = true; E.F2.carry.visible = false; }}, {x:ROUT - 1.6, z:0, face:Math.PI / 2, lt:0.1}, {x:12.4, z:-2.6, face:0}], () => { O.n++; }); }
+      if (O.n >= 3 && !E.F2.busy) { O.st = "leave"; O.t = 0; } }
+    else if (O.st === "leave") { off = 30 * ease(Math.min(1, O.t / 6)); if (O.t >= 6) { O.st = "away"; O.t = 0; } }
+    E.tout.g.position.x = ROUT + off; }
+  stepFork(E.F1, dt, go); stepFork(E.F2, dt, go);
+  stepHandler(E.feed, dt, go, E.bn > 0, () => { E.bn = Math.max(0, E.bn - 1); E.buf.userData.set(E.bn); });
+  stepHandler(E.pack, dt, go, E.O.st === "load" && E.on < 12, () => { E.on = Math.min(12, E.on + 1); E.opal.userData.set(E.on); });
+  { const k = E.insp; k.g.position.set(k.x, 0, k.z); k.rot.rotation.y = k.yaw + Math.sin(time * 0.7) * 0.35; k.armL.rotation.x = -1.0; k.armR.rotation.x = -1.15; k.head.rotation.x = 0.25; k.head.rotation.y = Math.sin(time * 1.3) * 0.5; }
+  { const k = E.pk, a = Math.sin(time * 3.1 * (go ? 1 : 0)); k.g.position.set(k.x, 0, k.z); k.rot.rotation.y = k.yaw; k.armL.rotation.x = -0.9 + a * 0.45; k.armR.rotation.x = -0.9 - a * 0.45; k.head.rotation.x = 0.35; }
+}
+// ---------- η αίθουσα: τοίχοι, ράφια, κολώνες ----------
+(function buildHall() {
+  const hall = new THREE.Group(); scene.add(hall);
+  const wallM = new THREE.MeshStandardMaterial({color:0x2a4268, roughness:0.85, metalness:0.1}), band = new THREE.MeshStandardMaterial({color:0xff8a2b, roughness:0.6, emissive:0x502200, emissiveIntensity:0.3});
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(64, 11), wallM); back.position.set(0, 5.5, -18); hall.add(back);
+  [[-27, Math.PI / 2], [27, -Math.PI / 2]].forEach(([x, r]) => { const w = new THREE.Mesh(new THREE.PlaneGeometry(40, 11), wallM); w.position.set(x, 5.5, -3); w.rotation.y = r; hall.add(w); });
+  hall.add(box(64, 0.35, 0.1, band, 0, 1.2, -17.95), box(64, 0.12, 0.1, blueM, 0, 3.2, -17.95));
+  for (let k = -5; k <= 5; k++) { const win = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.7), new THREE.MeshBasicMaterial({color:new THREE.Color(0x9cc8ff).multiplyScalar(1.15)})); win.position.set(k * 5.6, 7.3, -17.9); hall.add(win); }
+  const sign = signSprite("SMART FACTORY TWIN", "#3B82F6", 10, 1.3); sign.position.set(0, 9.4, -17.5); hall.add(sign);
+  [-19, -13, 13, 19].forEach((x) => { hall.add(box(0.6, 9.5, 0.6, blueM, x, 4.75, -10), box(0.62, 0.9, 0.62, yellowM, x, 0.45, -10)); });
+  // ράφια με κουτιά
+  const rackBoxes = []; const rackM = new THREE.MeshStandardMaterial({color:0x2d6df0, metalness:0.4, roughness:0.5});
+  for (let r = 0; r < 2; r++) for (let k = -3; k <= 3; k++) {
+    const x = k * 6.8, z = r ? -13.2 : -15.6;
+    [[-1.5, -0.55], [1.5, -0.55], [-1.5, 0.55], [1.5, 0.55]].forEach(([dx, dz]) => hall.add(box(0.1, 4.6, 0.1, rackM, x + dx, 2.3, z + dz)));
+    for (let L = 0; L < 3; L++) { const y = 0.5 + L * 1.5; [-0.55, 0.55].forEach((dz) => hall.add(box(3.1, 0.1, 0.08, orangeM, x, y, z + dz))); hall.add(box(3.0, 0.04, 1.1, darkM, x, y - 0.05, z));
+      for (let b = 0; b < 4; b++) rackBoxes.push([x - 1.2 + b * 0.8 + (Math.sin(x * 3 + L + b) * 0.05), y + 0.22, z + Math.sin(b * 2.3 + r) * 0.2, 0.55 + 0.2 * Math.abs(Math.sin(x + b)), 0.3 + 0.25 * Math.abs(Math.cos(L + b)), 0.6]); }
+  }
+  const rb = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), boxMat, rackBoxes.length); rb.castShadow = false;
+  { const m4 = new THREE.Matrix4(), p3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(); rackBoxes.forEach((b, i) => { m4.compose(p3.set(b[0], b[1], b[2]), q4, s3.set(b[3], b[4], b[5])); rb.setMatrixAt(i, m4); }); } hall.add(rb);
+})();
+
 function buildWorld(key, z) {
   const grp = new THREE.Group(); grp.position.z = z; scene.add(grp);
   const belt = new THREE.Mesh(new THREE.BoxGeometry(22, 0.16, 1.3), new THREE.MeshStandardMaterial({map:stripeTex(), roughness:0.6, metalness:0.3}));
@@ -540,8 +676,8 @@ function buildWorld(key, z) {
   inst.frustumCulled = false; inst.castShadow = true; grp.add(inst);
   const title = label(6.6, 0.95); title.position.set(-9.2, 5.9, 0); grp.add(title);
   const flow = []; for (let k = 0; k < 14; k++) flow.push({x:-10 + k*1.4});
-  const workers = makeWorkers(grp), agv = makeAGV(grp), scada = makeScada(grp), hub = makeHub(grp);
-  return {key, z, grp, rig, cones, workers, agv, scada, hub, belt, machines, inst, flow, title, data: D.worlds[key]};
+  const workers = makeWorkers(grp), agv = makeAGV(grp), scada = makeScada(grp), hub = makeHub(grp), env = makeEnv(grp);
+  return {key, z, grp, rig, cones, workers, agv, scada, hub, env, belt, machines, inst, flow, title, data: D.worlds[key]};
 }
 
 let worlds = [], mode = "A", t = 185, playing = true, speedMul = 1, tour = false, vr = false;
@@ -556,8 +692,8 @@ function clearWorlds() { worlds.forEach((w) => scene.remove(w.grp)); worlds = []
 function setMode(m) {
   if (LIVE.on && m !== "L") stopLive(true);
   mode = m; clearWorlds();
-  if (m === "S") { worlds = [buildWorld("A", -6.5), buildWorld("B", 6.5)]; cam.r = 27; cam.ph = 1.05; cam.ty = 1.5; }
-  else { worlds = [buildWorld(m, 0)]; cam.r = 15.5; cam.ph = 1.12; cam.ty = 1.4; }
+  if (m === "S") { worlds = [buildWorld("A", -6.5), buildWorld("B", 6.5)]; cam.r = 32; cam.ph = 1.05; cam.ty = 1.5; }
+  else { worlds = [buildWorld(m, 0)]; cam.r = 21; cam.ph = 1.1; cam.ty = 1.4; }
   document.querySelectorAll("#scen button[data-m]").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
   closePanel(); if (walk.on) placeWalk();
 }
@@ -671,7 +807,7 @@ function updateWorld(w, dt, time) {
   });
   w.inst.instanceMatrix.needsUpdate = true;
   w.belt.material.map.offset.x -= dt * 0.04 * (playing ? 1 : 0) * speedMul * (anyDown.some(Boolean) ? 0.5 : 1);
-  updateWorkers(w, dt, time, tt); updateAGV(w.agv, dt, time); updateHub(w, dt, time, tt);
+  updateWorkers(w, dt, time, tt); updateAGV(w.agv, dt, time); updateHub(w, dt, time, tt); updateEnv(w, dt, time);
   w.scada.acc += dt; if (w.scada.acc > 0.4) { w.scada.acc = 0; drawScada(w); }
 }
 
@@ -685,7 +821,7 @@ function applyCamera() {
   if (vr) {
     const vp = VPS[vpIdx]; camera.position.set(vp.p[0] + vrOff.x, vp.p[1], vp.p[2] + vrOff.z);
     const base = orient || tmpQb.setFromEuler(tmpE.set(look.pitch, look.yaw, 0, "YXZ"));
-    camera.quaternion.setFromAxisAngle(UP, vp.yaw).multiply(base); return;
+    camera.quaternion.setFromAxisAngle(UP, vp.yaw + vrYaw).multiply(base); return;
   }
   const sx = Math.sin(cam.ph) * Math.sin(cam.th), sz = Math.sin(cam.ph) * Math.cos(cam.th), sy = Math.cos(cam.ph);
   const R = cam.r * (innerWidth / innerHeight < 1 ? 1.8 : 1), th = cam.th + (innerWidth / innerHeight < 1 ? 0.55 : 0);
@@ -829,7 +965,7 @@ const SETS = {
     vps:["Front","Close","Beside the line"], rot:"Turn the phone to landscape and put it in the viewer", intro:"Look at a button for 1 second to press it"}
 };
 const VPS = [{p:[0, 1.9, 8.2], yaw:0}, {p:[0, 1.7, 4.6], yaw:0}, {p:[-10.5, 1.8, 3.4], yaw:-1.25}];
-const vrOff = new THREE.Vector3(), vrFwd = new THREE.Vector3(), vrRt = new THREE.Vector3();
+let vrYaw = 0; const vrOff = new THREE.Vector3(), vrFwd = new THREE.Vector3(), vrRt = new THREE.Vector3();
 let vpIdx = 0, sensorless = false, sensorSeen = false, lastAlpha = null, wakeLock = null;
 const look = {yaw:0, pitch:-0.1}, tmpQb = new THREE.Quaternion(), tmpE = new THREE.Euler();
 const eul = new THREE.Euler(), q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), zee = new THREE.Vector3(0, 0, 1), q0 = new THREE.Quaternion();
@@ -841,7 +977,7 @@ function onOrient(e) {
   eul.set(THREE.MathUtils.degToRad(e.beta), THREE.MathUtils.degToRad(e.alpha - yaw0), -THREE.MathUtils.degToRad(e.gamma), "YXZ");
   orient = (orient || new THREE.Quaternion()).setFromEuler(eul).multiply(q1).multiply(q0.setFromAxisAngle(zee, -o));
 }
-function recenter() { yaw0 = lastAlpha; look.yaw = 0; look.pitch = -0.1; }
+function recenter() { yaw0 = lastAlpha; look.yaw = 0; look.pitch = -0.1; vrYaw = 0; }
 
 // παραμόρφωση φακού (barrel) + tone mapping για κάθε μάτι
 const eyeRT = {rt:null, w:0, h:0};
@@ -895,7 +1031,7 @@ const BTN = [
 let gazeBtn = null, gazeT = 0, panelDirty = true, panelAcc = 0;
 function placePanel() {
   const vp = VPS[vpIdx], f = new THREE.Vector3(-Math.sin(vp.yaw), 0, -Math.cos(vp.yaw));
-  vrOff.set(0, 0, 0); vrPanel.position.set(vp.p[0] + f.x * 2.6, 0.8, vp.p[2] + f.z * 2.6); vrPanel.lookAt(vp.p[0], vp.p[1] - 0.2, vp.p[2]); panelDirty = true;
+  vrOff.set(0, 0, 0); vrYaw = 0; vrPanel.position.set(vp.p[0] + f.x * 2.6, 0.8, vp.p[2] + f.z * 2.6); vrPanel.lookAt(vp.p[0], vp.p[1] - 0.2, vp.p[2]); panelDirty = true;
 }
 function drawPanel() {
   const g = panelC.getContext("2d"), n = SETS[lang], tx = (document.getElementById("note").textContent || "").replace(/\s+/g, " ");
@@ -934,8 +1070,9 @@ function vrLite(on) {
 }
 function vrMove(dt) {
   if (!hand.on || (!hand.f && !hand.turn)) return;
-  vrFwd.set(0, 0, -1).applyQuaternion(camera.quaternion); vrFwd.y = 0; vrFwd.normalize(); vrRt.set(-vrFwd.z, 0, vrFwd.x);
-  vrOff.addScaledVector(vrFwd, hand.f * dt * 2.2).addScaledVector(vrRt, -hand.turn * dt * 2.2);
+  vrYaw += hand.turn * dt * 1.4;
+  vrFwd.set(0, 0, -1).applyQuaternion(camera.quaternion); vrFwd.y = 0; vrFwd.normalize();
+  vrOff.addScaledVector(vrFwd, hand.f * dt * 2.4);
   const vp = VPS[vpIdx]; vrOff.x = Math.max(-12 - vp.p[0], Math.min(12 - vp.p[0], vrOff.x)); vrOff.z = Math.max(-2 - vp.p[2], Math.min(14 - vp.p[2], vrOff.z));
 }
 function renderVR(dt, time) {
@@ -1053,8 +1190,8 @@ function stepWalk(dt) {
 
 // ---------- έλεγχος με το χέρι (κάμερα, MediaPipe, τοπικά) ----------
 const hand = {on:false, f:0, turn:0, rx:0, ry:0, zoom:0, gest:"none", cand:"none", cnt:0, anchor:null, px:0, py:0, busy:false, lastToggle:0, hands:null, stream:null};
-const GNAME = {el:{none:"Δεν βλέπω χέρι", palm:"✋ Παλάμη: κίνηση", fist:"✊ Γροθιά: στοπ", pinch:"🤏 Τσίμπημα: ζουμ", peace:"✌ Παύση / Play", other:"… (ακαθόριστο)"}, en:{none:"No hand seen", palm:"✋ Palm: move", fist:"✊ Fist: stop", pinch:"🤏 Pinch: zoom", peace:"✌ Pause / Play", other:"… (unclear)"}};
-const HLEG = {el:"✋ κράτα την παλάμη ανοιχτή και μετακίνησέ τη: πάνω = μπροστά, κάτω = πίσω, αριστερά/δεξιά = στροφή (εκτός περπατήματος: περιστροφή κάμερας) · ✊ γροθιά = στοπ · 🤏 τσίμπημα και πάνω/κάτω = ζουμ · ✌ δύο δάχτυλα = παύση/play", en:"✋ keep an open palm and move it: up = forward, down = back, left/right = turn (outside walk mode: orbit) · ✊ fist = stop · 🤏 pinch and move up/down = zoom · ✌ two fingers = pause/play"};
+const GNAME = {el:{none:"Δεν βλέπω χέρι", palm:"✋ Παλάμη: κίνηση/στροφή", fist:"✊ Γροθιά: στοπ", pinch:"🤏 Ζουμ", point:"☝ Δείκτης: ζουμ", peace:"✌ Παύση / Play", other:"… (ακαθόριστο)"}, en:{none:"No hand seen", palm:"✋ Palm: move/turn", fist:"✊ Fist: stop", pinch:"🤏 Zoom", point:"☝ Point: zoom", peace:"✌ Pause / Play", other:"… (unclear)"}};
+const HLEG = {el:"✋ παλάμη ανοιχτή, ΣΤΟ ΚΕΝΤΡΟ του κύκλου = ακίνητος · πάνω = μπροστά · κάτω = πίσω · αριστερά/δεξιά = στροφή · ☝ δείκτης μόνο + πάνω/κάτω = ζουμ · ✊ γροθιά = στοπ · ✌ δύο δάχτυλα = παύση/play", en:"✋ open palm: CENTER of the ring = still · up = forward · down = back · left/right = turn · ☝ index only + up/down = zoom · ✊ fist = stop · ✌ two fingers = pause/play"};
 const loadScript = (src) => new Promise((res, rej) => { const e = document.createElement("script"); e.src = src; e.onload = res; e.onerror = () => rej(new Error("load " + src)); document.head.appendChild(e); });
 // ολόγραμμα χεριού: κολλημένο στην κάμερα, φαίνεται και στα δύο μάτια
 const holo = new THREE.Group(); holo.visible = false; camera.add(holo);
@@ -1063,6 +1200,8 @@ const holoLines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute
 const holoPts = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(21 * 3), 3)), new THREE.PointsMaterial({color:0xffffff, size:0.011, transparent:true, depthTest:false, blending:THREE.AdditiveBlending}));
 holoLines.frustumCulled = holoPts.frustumCulled = false; holoLines.renderOrder = holoPts.renderOrder = 60; holo.add(holoLines, holoPts);
 holo.position.set(0.4, -0.08, 0); holo.scale.setScalar(1.6);
+{ const rp = []; for (let k = 0; k < 40; k++) { const a0 = k / 40 * Math.PI * 2, a1 = (k + 1) / 40 * Math.PI * 2; if (k % 2) continue; rp.push(Math.cos(a0) * 0.07 * 0.9, -0.015 + Math.sin(a0) * 0.07 * 0.7, -0.75, Math.cos(a1) * 0.07 * 0.9, -0.015 + Math.sin(a1) * 0.07 * 0.7, -0.75); }
+  const rg = new THREE.BufferGeometry(); rg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(rp), 3)); const ring = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({color:0x22d3ee, transparent:true, opacity:0.7, depthTest:false, blending:THREE.AdditiveBlending})); ring.renderOrder = 59; ring.frustumCulled = false; ring.scale.set(1.0, 1.0, 1); holo.add(ring); }
 const holoLab = label(0.34, 0.07); holoLab.position.set(0, -0.36, -0.75); holoLab.scale.multiplyScalar(1); holoLab.renderOrder = 61; holo.add(holoLab); let holoKey = "";
 function updateHolo(lm) {
   holoLines.visible = holoPts.visible = !!lm;
@@ -1100,25 +1239,27 @@ async function hloop() {
 }
 function classify(lm) {
   const d = (a, b) => Math.hypot(lm[a].x - lm[b].x, lm[a].y - lm[b].y), size = d(0, 9) || 1e-3;
-  const ext = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([t, pp]) => d(t, 0) > d(pp, 0) * 1.08), n = ext.filter(Boolean).length;
-  if (d(4, 8) / size < 0.3) return "pinch";
-  if (n >= 4) return "palm"; if (ext[0] && ext[1] && !ext[2] && !ext[3]) return "peace"; if (n <= 1) return "fist"; return n >= 3 ? "palm" : "other";
+  const ext = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([t, pp]) => d(t, 0) > d(pp, 0) * 1.04), n = ext.filter(Boolean).length;
+  if (d(4, 8) / size < 0.36 && n >= 2) return "pinch";
+  if (n >= 3) return "palm"; if (ext[0] && ext[1] && !ext[2] && !ext[3]) return "peace"; if (ext[0] && n === 1) return "point"; if (n === 0) return "fist"; return "other";
 }
-const ramp = (v) => { const a = Math.abs(v), dead = 0.05; return a < dead ? 0 : Math.min(1, (a - dead) / 0.15) * Math.sign(v); };
+// ζωστήρας με σταθερό κέντρο: η παλάμη στη μέση = ακίνητος, μετακίνηση προς τα άκρα = κίνηση (χωρίς «άγκυρα» που κολλάει)
+const ramp = (v) => { const a = Math.abs(v), dead = 0.07; return a < dead ? 0 : Math.min(1, (a - dead) / 0.17) * Math.sign(v); };
 function handleLandmarks(lm) {
-  hand.f = hand.turn = hand.rx = hand.ry = hand.zoom = 0; let g = "none", cx = 0, cy = 0;
-  if (lm) { g = classify(lm); cx = (lm[0].x + lm[5].x + lm[9].x + lm[17].x) / 4; if (!hand.rear) cx = 1 - cx; cy = (lm[0].y + lm[5].y + lm[9].y + lm[17].y) / 4; hand.px = hand.px * 0.5 + cx * 0.5; hand.py = hand.py * 0.5 + cy * 0.5; }
-  if (g === hand.cand) hand.cnt++; else { hand.cand = g; hand.cnt = 1; }
-  if (hand.cnt >= 3 && g !== hand.gest) { hand.gest = g; hand.anchor = lm ? {x:hand.px, y:hand.py} : null; if (g === "peace" && performance.now() - hand.lastToggle > 1200) { hand.lastToggle = performance.now(); playing = !playing; syncPlay(); } }
-  if (hand.gest === "none" || !lm) hand.anchor = null;
-  if (hand.anchor && (hand.gest === "palm" || hand.gest === "pinch")) {
-    const ax = ramp(hand.px - hand.anchor.x), ay = ramp(hand.py - hand.anchor.y);
-    if (hand.gest === "palm") { if (walk.on || vr) { hand.f = -ay; hand.turn = -ax; } else { hand.rx = ax; hand.ry = ay; } } else hand.zoom = -ay;
+  const now = performance.now();
+  if (lm) { hand.seen = now; const g = classify(lm); let cx = (lm[0].x + lm[5].x + lm[9].x + lm[17].x) / 4; if (!hand.rear) cx = 1 - cx; const cy = (lm[0].y + lm[5].y + lm[9].y + lm[17].y) / 4;
+    hand.px = hand.px * 0.4 + cx * 0.6; hand.py = hand.py * 0.4 + cy * 0.6;
+    if (g === hand.cand) hand.cnt++; else { hand.cand = g; hand.cnt = 1; }
+    if (hand.cnt >= 2 && g !== hand.gest) { hand.gest = g; if (g === "peace" && now - hand.lastToggle > 1200) { hand.lastToggle = now; playing = !playing; syncPlay(); } } }
+  else if (now - (hand.seen || 0) > 400) { hand.gest = "none"; hand.cand = "none"; hand.cnt = 0; }
+  hand.f = hand.turn = hand.rx = hand.ry = hand.zoom = 0;
+  if (lm || now - (hand.seen || 0) <= 400) {
+    const ax = ramp(hand.px - 0.5), ay = ramp(hand.py - 0.55), gs = hand.gest;
+    if (gs === "palm") { if (walk.on || vr) { hand.f = -ay; hand.turn = -ax; } else { hand.rx = ax; hand.ry = ay; } }
+    else if (gs === "point" || gs === "pinch") { if (vr) { hand.f = -ay; hand.turn = -ax; } else { hand.zoom = -ay; hand.turn = walk.on ? -ax : 0; } }
   }
   document.getElementById("hg").textContent = GNAME[lang][hand.gest] || ""; updateHolo(lm);
   const c = document.getElementById("hc"), g2 = c.getContext("2d"); g2.clearRect(0, 0, 320, 240);
-  if (lm) { g2.fillStyle = "#3B82F6"; lm.forEach((q) => { g2.beginPath(); g2.arc((hand.rear ? q.x : 1 - q.x) * 320, q.y * 240, 3, 0, 7); g2.fill(); }); }
-  if (hand.anchor) { g2.strokeStyle = "#22C55E"; g2.lineWidth = 2; g2.beginPath(); g2.arc(hand.anchor.x * 320, hand.anchor.y * 240, 0.05 * 320, 0, 7); g2.stroke(); g2.fillStyle = "#F59E0B"; g2.beginPath(); g2.arc(hand.px * 320, hand.py * 240, 6, 0, 7); g2.fill(); }
 }
 window.__holo = holo; window.__hand = handleLandmarks; window.__walk = walk; window.__hs = hand;
 

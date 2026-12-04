@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import shap
 import websockets
 from sklearn.ensemble import RandomForestRegressor
 from websockets.asyncio.client import connect
@@ -41,14 +42,38 @@ class Twin:
         train = load_train()
         self.feat = useful_features(train)
         self.rf = RandomForestRegressor(n_estimators=120, min_samples_leaf=5, n_jobs=-1, random_state=0).fit(train[self.feat], train["RUL"])
-        em, ef = extra_all_stations(DOWN_M, n=8), extra_all_stations(DOWN_F, n=8)
-        self.cost_m = {s: REPAIR_M + em[s][0] * DELAY for s in STATIONS}
-        self.cost_f = {s: REPAIR_F + ef[s][0] * DELAY for s in STATIONS}
+        self.expl = shap.TreeExplainer(self.rf)
+        self.params = dict(repair_m=REPAIR_M, repair_f=REPAIR_F, delay=DELAY, down_m=DOWN_M, down_f=DOWN_F)
+        self.extra = self._load_extra()
+        self.set_params({})
         self.autopilot = True
         self.reset()
 
+    def _load_extra(self):
+        f = Path(__file__).resolve().parents[1] / "docs" / "data.json"
+        try:
+            return {s: {int(h): v for h, v in d.items()} for s, d in json.loads(f.read_text(encoding="utf-8"))["extra"].items()}
+        except Exception:
+            return {s: {} for s in STATIONS}
+
+    def _extra(self, s, h):
+        if h not in self.extra[s]:
+            for st, (v, _) in extra_all_stations(h, n=6).items():
+                self.extra[st][h] = v
+        return self.extra[s][h]
+
+    def set_params(self, p):
+        for k in self.params:
+            if k in p:
+                self.params[k] = float(p[k]) if k in ("repair_m", "repair_f", "delay") else int(p[k])
+        P = self.params
+        self.cost_m = {s: P["repair_m"] + self._extra(s, P["down_m"]) * P["delay"] for s in STATIONS}
+        self.cost_f = {s: P["repair_f"] + self._extra(s, P["down_f"]) * P["delay"] for s in STATIONS}
+
     def reset(self):
         self.t = 0
+        self.shap = {s: None for s in STATIONS}
+        self.row = {s: None for s in STATIONS}
         self.preds = {s: [] for s in STATIONS}
         self.est = {s: None for s in STATIONS}
         self.band = {s: (None, None) for s in STATIONS}
@@ -93,6 +118,12 @@ class Twin:
             self.est[s] = min(RUL_CAP, max(0.0, est))
             self.band[s] = (max(0.0, est - 1.64 * float(sd[k])), min(RUL_CAP, est + 1.64 * float(sd[k])))
             self.cycle[s], self.unit[s], self.truth[s] = r["cycle"], r["unit"], r["truth"]
+            if self.est[s] <= THETA + WARN_MARGIN:
+                sv = self.expl.shap_values(np.asarray([r["sensors"]]))[0]
+                top = sorted(zip(self.feat, sv, r["sensors"]), key=lambda x: -abs(x[1]))[:3]
+                self.shap[s] = [dict(sensor=f, value=round(float(v), 2), shap=round(float(sh), 1)) for f, sh, v in top]
+            else:
+                self.shap[s] = None
         # γεγονότα
         new_events = []
         for ev in msg["events"]:
@@ -124,14 +155,14 @@ class Twin:
     def _book(self, ev):
         s, t0 = ev["station"], ev["t"]
         if ev["type"] == "maintenance":
-            self.stops.append((s, t0, DOWN_M, "maint"))
+            self.stops.append((s, t0, self.params["down_m"], "maint"))
             c = self.cost_m[s]
             prevented = ev["true_rul"] < RUL_CAP
             saved = (self.cost_f[s] - c) if prevented else 0.0
             self.totals.update(maint=self.totals["maint"] + c, saved=self.totals["saved"] + saved, n_maint=self.totals["n_maint"] + 1, n_prevented=self.totals["n_prevented"] + int(prevented))
             ev.update(cost=round(c), prevented=prevented, saved=round(saved))
         else:
-            self.stops.append((s, t0, DOWN_F, "fail"))
+            self.stops.append((s, t0, self.params["down_f"], "fail"))
             c = self.cost_f[s]
             self.totals.update(fail=self.totals["fail"] + c, n_fail=self.totals["n_fail"] + 1)
             ev.update(cost=round(c))
@@ -150,13 +181,13 @@ class Twin:
         for s in STATIONS:
             lo, hi = self.band[s]
             stations[s] = dict(est=None if self.est[s] is None else round(self.est[s], 1), lo=None if lo is None else round(lo, 1), hi=None if hi is None else round(hi, 1),
-                               level=self.hist[s][-1][1], cycle=self.cycle[s], unit=self.unit[s], truth=self.truth[s], status=self.status[s])
+                               level=self.hist[s][-1][1], shap=self.shap[s], cycle=self.cycle[s], unit=self.unit[s], truth=self.truth[s], status=self.status[s])
         return dict(type="state", t=self.t, stations=stations, wip=round(wip, 1), queues={s: round(queues[s], 1) for s in STATIONS},
                     events=new_events, recs=recs, autopilot=self.autopilot, totals={k: round(v) for k, v in self.totals.items()})
 
     def init_msg(self):
         return dict(type="init", t=self.t, stations=STATIONS, theta=THETA, warn=THETA + WARN_MARGIN, cap=RUL_CAP, hist=self.hist, wip=self.wip_hist, queues=self.q_hist,
-                    log=self.log, autopilot=self.autopilot, totals={k: round(v) for k, v in self.totals.items()}, cost_m={s: round(v) for s, v in self.cost_m.items()}, cost_f={s: round(v) for s, v in self.cost_f.items()})
+                    log=self.log, autopilot=self.autopilot, totals={k: round(v) for k, v in self.totals.items()}, cost_m={s: round(v) for s, v in self.cost_m.items()}, cost_f={s: round(v) for s, v in self.cost_f.items()}, params=self.params)
 
 
 async def main(plant_url, port):
@@ -183,6 +214,10 @@ async def main(plant_url, port):
                     s = m["station"]
                     twin.sent[s] = True
                     await to_plant(dict(cmd="command", station=s, action="maintain"))
+                elif c == "params":
+                    twin.set_params(m)
+                    await to_plant(dict(cmd="params", down_m=twin.params["down_m"], down_f=twin.params["down_f"]))
+                    websockets.broadcast(uis, json.dumps(dict(type="params", params=twin.params, cost_m={s: round(v) for s, v in twin.cost_m.items()}, cost_f={s: round(v) for s, v in twin.cost_f.items()})))
                 elif c == "inject_failure":
                     await to_plant(dict(cmd="command", station=m["station"], action="fail"))
                 elif c in ("speed", "pause"):

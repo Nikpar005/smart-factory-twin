@@ -115,11 +115,32 @@ X = eng["Συναρμολόγηση"][features].iloc[[c_order - 1]]
 sv = shap.TreeExplainer(model).shap_values(X)[0]
 top = sorted(zip(features, sv, X.iloc[0].values), key=lambda x: -abs(x[1]))[:3]
 
+# what-if: επιπλέον προϊόντα-ώρες ανά σταθμό για κάθε διάρκεια στάσης 1..16 ώρες (SimPy, μέσος όρος 6 σπόρων)
+extra = {s: {} for s in STATIONS}
+for h in range(1, 17):
+    ex = extra_all_stations(h, n=6)
+    for s in STATIONS:
+        extra[s][h] = round(ex[s][0], 2)
+
+# SHAP ανά κύκλο όταν ο σταθμός είναι σε προειδοποίηση/συναγερμό (για το ζωντανό SHAP πάνω στη μηχανή)
+explainer = shap.TreeExplainer(model)
+shap_at = {}
+for s in STATIONS:
+    d = eng[s]
+    idx = [i for i in range(len(d)) if d["ps"].iloc[i] <= THETA + WARN]
+    shap_at[s] = {}
+    if idx:
+        sv_all = explainer.shap_values(d[features].iloc[idx])
+        for r, i in enumerate(idx):
+            tp = sorted(zip(features, sv_all[r], d[features].iloc[i].values), key=lambda x: -abs(x[1]))[:3]
+            shap_at[s][i + 1] = [[f, round(float(v), 2), round(float(sh), 1)] for f, sh, v in tp]
+
 out = dict(
     stations=STATIONS, units={k: int(v) for k, v in assign.items()}, H=H, Tmax=Tmax, theta=THETA, warn=THETA + WARN, cap=RUL_CAP,
     t_warn=t_warn, t_order=t_order, t_fail=t_fail, t_cut=t_cut, true_at_order=true_at_order,
     cost_m={s: round(v) for s, v in cost_m.items()}, cost_f={s: round(v) for s, v in cost_f.items()},
     shap=[dict(sensor=f, value=round(float(v), 2), shap=round(float(sh), 1)) for f, sh, v in top],
+    extra=extra, shap_at=shap_at, params=dict(repair_m=REPAIR_M, repair_f=REPAIR_F, delay=DELAY, down_m=DOWN_M, down_f=DOWN_F),
     worlds=dict(A=world(orders_A), B=world(orders_B), C=world(orders_C)),
 )
 dest = Path(__file__).resolve().parents[1] / "docs"

@@ -38,6 +38,14 @@ button.on{background:var(--primary);border-color:var(--primary)}
 body.vr #live,body.vr .hud,body.vr #panel,body.vr #settings,body.vr #fps,body.vr #snd,body.vr #joy,body.vr #hand,body.vr #walkhint,body.vr #walkx{display:none!important}
 #live{position:fixed;left:10px;top:128px;width:min(290px,calc(100vw - 20px));z-index:7;padding:10px 12px;display:none;font-size:12.5px;max-height:calc(100vh - 330px);overflow:auto}
 #live h3{margin:0 0 6px;font-size:13px;display:flex;align-items:center;gap:7px}#live h3{cursor:pointer}#live.min>:not(h3){display:none}#live h3::after{content:'▾';margin-left:auto;color:var(--muted)}#live.min h3::after{content:'▸'}
+#wi{position:fixed;right:10px;top:96px;width:min(320px,calc(100vw - 20px));max-height:calc(100vh - 230px);overflow:auto;z-index:8;padding:12px;display:none;font-size:12.5px}
+#wi h3{margin:0 0 4px;font-size:14px}#wi .sl{margin-top:9px}#wi .sl div{display:flex;justify-content:space-between}#wi .sl b{font:600 12px 'IBM Plex Mono',monospace}#wi input{width:100%;accent-color:var(--primary)}
+#wi table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}#wi td,#wi th{padding:3px 4px;text-align:right;border-bottom:1px solid var(--line)}#wi th:first-child,#wi td:first-child{text-align:left}
+#wi .res{margin-top:8px;padding:8px;border-radius:6px;background:#10261c;border:1px solid #22C55E;font-weight:600;line-height:1.5}
+#cap{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);max-width:min(780px,92vw);background:#0B1018ec;border:1px solid #3B82F6;border-radius:12px;padding:12px 20px;font-size:18px;line-height:1.4;text-align:center;z-index:9;display:none;box-shadow:0 8px 30px #000a}
+#cap small{display:block;color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:3px}
+#demox{position:fixed;right:14px;top:96px;z-index:9;display:none}body.demo #demox{display:block}body.demo #note,body.demo #live,body.demo #wi,body.demo #settings{display:none!important}
+body.vr #wi,body.vr #cap,body.vr #demox{display:none!important}
 #ldia{display:grid;grid-template-columns:76px 1fr 76px;gap:4px;align-items:center;margin:8px 0 4px}
 #ldia .nd{border:1px solid #2B4C86;background:#16233a;border-radius:7px;padding:6px 4px;text-align:center;font-weight:700;font-size:11px;line-height:1.25}#ldia .nd small{display:block;font-weight:500;color:var(--muted);font-size:9.5px;margin-top:2px}
 #ldia .nd.tw{border-color:#22C55E;background:#10261c}#ldia .mid{display:flex;flex-direction:column;gap:6px;font-size:10px;text-align:center;color:var(--muted)}
@@ -84,6 +92,8 @@ body.vr #vrexit{display:block}
 <button id="vrexit">✕</button>
 <div id="settings" class="card"></div>
 <div id="live" class="card"></div>
+<div id="wi" class="card"></div>
+<div id="cap"></div><button id="demox">✕ Demo</button>
 <div id="joy"><div id="knob"></div></div>
 <div id="walkhint" class="card"></div>
 <button id="walkx">✕</button>
@@ -369,7 +379,10 @@ function buildMachine(name, i) {
   const smoke = new THREE.Points(sg, new THREE.PointsMaterial({map:GLOW, color:0x6b7280, size:1.7, transparent:true, opacity:0.32, depthWrite:false}));
   smoke.frustumCulled = false; smoke.visible = false; g.add(smoke);
   g.traverse((o) => { if (o.isMesh) { o.userData.station = i; if (!o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } } });
-  return {name, i, g, parts, mixer:parts.mixer, beacon, glow, light, lab, pts, vel, strip:stripMat, sweep, smoke, svel, anim:0, lastKey:""};
+  const ghostMat = new THREE.MeshBasicMaterial({color:0xff2a2a, transparent:true, opacity:0, side:THREE.DoubleSide, blending:THREE.AdditiveBlending, depthWrite:false});
+  const ghost = proc.clone(true); ghost.visible = false; ghost.traverse((o) => { if (o.isMesh) { o.material = ghostMat; o.castShadow = false; o.receiveShadow = false; o.userData.station = i; } }); ghost.scale.setScalar(1.06); g.add(ghost);
+  const shp = label(4.4, 1.78); shp.position.set(0, 6.6, 0); shp.visible = false; g.add(shp);
+  return {name, i, g, ghost, ghostMat, shp, shpKey:"", parts, mixer:parts.mixer, beacon, glow, light, lab, pts, vel, strip:stripMat, sweep, smoke, svel, anim:0, lastKey:""};
 }
 
 // ---------- άνθρωποι ----------
@@ -459,6 +472,53 @@ function drawScada(w) {
     g.fillStyle = SC_COL[i]; g.font = "700 20px Inter, sans-serif"; g.fillText(n.names[st], x + 20, 448); g.fillStyle = "#E6EAF0"; g.font = "700 26px 'IBM Plex Mono', monospace"; g.fillText("RUL " + Math.round(Math.max(0, L[0])), x + 20, 482); });
   sc.tex.needsUpdate = true;
 }
+// ---------- κόμβος του twin και ροή δεδομένων ----------
+const HUBP = new THREE.Vector3(0, 5.3, -3.6);
+function makeHub(grp) {
+  const g = new THREE.Group(); g.position.copy(HUBP); grp.add(g);
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshBasicMaterial({color:0x22D3EE, wireframe:true})); g.add(core);
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 12), new THREE.MeshBasicMaterial({color:0x9ff1ff})));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.02, 8, 48), new THREE.MeshBasicMaterial({color:0x3B82F6})); ring.rotation.x = Math.PI / 2.4; g.add(ring);
+  const gl = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:0x22D3EE, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, opacity:0.8})); gl.scale.set(3.2, 3.2, 1); g.add(gl);
+  const lb = label(2.8, 0.5), c = lb.userData.canvas, x = c.getContext("2d"); x.fillStyle = "#9ff1ff"; x.font = "700 54px Inter, sans-serif"; x.textAlign = "center"; x.fillText("DIGITAL TWIN", c.width / 2, c.height * 0.74); lb.userData.tex.needsUpdate = true; lb.position.y = 1.15; g.add(lb);
+  const NS = 14, NC = 8, N = 4 * (NS + NC), pos = new Float32Array(N * 3), col = new Float32Array(N * 3), pg = new THREE.BufferGeometry();
+  pg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); pg.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  const pts = new THREE.Points(pg, new THREE.PointsMaterial({map:GLOW, size:0.6, vertexColors:true, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false})); pts.frustumCulled = false; grp.add(pts);
+  XS.forEach((xx) => { const pp = []; for (let k = 0; k <= 24; k++) { bez([xx, 3.2, 0], [xx * 0.5, 6.8, -1.6], [HUBP.x, HUBP.y, HUBP.z], k / 24, _o); pp.push(new THREE.Vector3(_o[0], _o[1], _o[2])); }
+    grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pp), new THREE.LineBasicMaterial({color:0x22D3EE, transparent:true, opacity:0.28, blending:THREE.AdditiveBlending, depthWrite:false}))); });
+  return {g, core, ring, gl, pts, pos, col, NS, NC};
+}
+const bez = (A, C, B, u, out) => { const a = (1 - u) * (1 - u), b = 2 * (1 - u) * u, c = u * u; out[0] = a * A[0] + b * C[0] + c * B[0]; out[1] = a * A[1] + b * C[1] + c * B[1]; out[2] = a * A[2] + b * C[2] + c * B[2]; };
+const _o = [0, 0, 0], FLC = {ok:[0.13, 0.83, 0.93], warn:[1, 0.7, 0.1], alarm:[1, 0.2, 0.2], maint:[0.2, 0.6, 1], fail:[1, 0.2, 0.2]};
+function cmdActive(w, st, tt) { return w.data.orders.some((o) => o.station === st && o.kind === "maint" && tt >= o.t && tt < o.t + 2); }
+function updateHub(w, dt, time, tt) {
+  const h = w.hub; h.core.rotation.y += dt * 0.8; h.core.rotation.x += dt * 0.3; h.ring.rotation.z += dt * 0.6; const sc = 1 + 0.06 * Math.sin(time * 3); h.core.scale.setScalar(sc);
+  const B = [HUBP.x, HUBP.y, HUBP.z]; let k = 0, anyCmd = false;
+  w.machines.forEach((m, i) => {
+    const level = lv(w, i, tt)[1], run = !DOWN(level), A = [XS[i], 3.2, 0], C = [XS[i] * 0.5, 6.8, -1.6], cl = FLC[level] || FLC.ok, st = D.stations[i], cmd = cmdActive(w, st, tt); anyCmd = anyCmd || cmd;
+    for (let j = 0; j < h.NS; j++, k++) { const u = (time * 0.28 + j / h.NS + i * 0.17) % 1; bez(A, C, B, u, _o); h.pos[k*3] = XS[i] * 0 + _o[0]; h.pos[k*3+1] = _o[1]; h.pos[k*3+2] = _o[2]; const f = run && playing ? Math.sin(u * Math.PI) : 0; h.col[k*3] = cl[0] * f; h.col[k*3+1] = cl[1] * f; h.col[k*3+2] = cl[2] * f; }
+    for (let j = 0; j < h.NC; j++, k++) { const u = (time * 0.7 + j / h.NC) % 1; bez(A, C, B, 1 - u, _o); h.pos[k*3] = _o[0]; h.pos[k*3+1] = _o[1]; h.pos[k*3+2] = _o[2]; const f = cmd ? Math.sin(u * Math.PI) : 0; h.col[k*3] = 1 * f; h.col[k*3+1] = 0.78 * f; h.col[k*3+2] = 0.2 * f; }
+  });
+  h.pts.geometry.attributes.position.needsUpdate = true; h.pts.geometry.attributes.color.needsUpdate = true; h.gl.material.opacity = anyCmd ? 1 : 0.7;
+}
+function shapRows(w, i, tt, level) {
+  if (level !== "warn" && level !== "alarm") return null; const st = D.stations[i];
+  if (mode === "L") { const r = LIVE.last && LIVE.last.stations[st]; return r && r.shap ? r.shap.map((x) => [x.sensor, x.value, x.shap]) : null; }
+  const c = lv(w, i, tt)[2]; return (D.shap_at && D.shap_at[st] && D.shap_at[st][c]) || null;
+}
+function drawShap(m, rows) {
+  const key = rows.map((r) => r.join()).join("|") + lang; if (key === m.shpKey) return; m.shpKey = key;
+  const c = m.shp.userData.canvas, g = c.getContext("2d"), W = c.width, H = c.height; g.clearRect(0, 0, W, H);
+  g.fillStyle = "rgba(19,27,38,.93)"; g.strokeStyle = "#8a5a00"; g.lineWidth = 3; g.beginPath(); g.roundRect ? g.roundRect(3, 3, W - 6, H - 6, 12) : g.rect(3, 3, W - 6, H - 6); g.fill(); g.stroke();
+  g.fillStyle = "#E6EAF0"; g.font = "700 24px Inter, sans-serif"; g.fillText(lang === "el" ? "Γιατί φθείρεται; (SHAP)" : "Why is it wearing out? (SHAP)", 16, 34);
+  const mx = Math.max(...rows.map((r) => Math.abs(r[2])), 1), cx = 300;
+  rows.forEach((r, k) => { const y = 58 + k * 44, len = Math.abs(r[2]) / mx * 170; g.fillStyle = "#C9D3E0"; g.font = "600 22px 'IBM Plex Mono', monospace"; g.fillText(r[0], 16, y + 24);
+    g.fillStyle = r[2] < 0 ? "#EF4444" : "#3B82F6"; if (r[2] < 0) g.fillRect(cx - len, y + 6, len, 26); else g.fillRect(cx, y + 6, len, 26);
+    g.fillStyle = "#E6EAF0"; g.font = "600 20px 'IBM Plex Mono', monospace"; g.textAlign = r[2] < 0 ? "right" : "left"; g.fillText((r[2] > 0 ? "+" : "") + r[2], r[2] < 0 ? cx - len - 8 : cx + len + 8, y + 26); g.textAlign = "left"; });
+  g.strokeStyle = "#6B7B93"; g.lineWidth = 2; g.beginPath(); g.moveTo(cx, 54); g.lineTo(cx, 54 + rows.length * 44); g.stroke();
+  g.fillStyle = "#8A97A8"; g.font = "16px Inter, sans-serif"; g.fillText(lang === "el" ? "κόκκινο = τραβά την RUL προς τη βλάβη" : "red = pulls RUL toward failure", 16, H - 12);
+  m.shp.userData.tex.needsUpdate = true;
+}
 function buildWorld(key, z) {
   const grp = new THREE.Group(); grp.position.z = z; scene.add(grp);
   const belt = new THREE.Mesh(new THREE.BoxGeometry(22, 0.16, 1.3), new THREE.MeshStandardMaterial({map:stripeTex(), roughness:0.6, metalness:0.3}));
@@ -478,10 +538,10 @@ function buildWorld(key, z) {
   const machines = D.stations.map((n, i) => { const m = buildMachine(n, i); grp.add(m.g); return m; });
   const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.3, 0.34), boxMat, 4*48 + 16);
   inst.frustumCulled = false; inst.castShadow = true; grp.add(inst);
-  const title = label(6.6, 0.95); title.position.set(0, 5.9, 0); grp.add(title);
+  const title = label(6.6, 0.95); title.position.set(-9.2, 5.9, 0); grp.add(title);
   const flow = []; for (let k = 0; k < 14; k++) flow.push({x:-10 + k*1.4});
-  const workers = makeWorkers(grp), agv = makeAGV(grp), scada = makeScada(grp);
-  return {key, z, grp, rig, cones, workers, agv, scada, belt, machines, inst, flow, title, data: D.worlds[key]};
+  const workers = makeWorkers(grp), agv = makeAGV(grp), scada = makeScada(grp), hub = makeHub(grp);
+  return {key, z, grp, rig, cones, workers, agv, scada, hub, belt, machines, inst, flow, title, data: D.worlds[key]};
 }
 
 let worlds = [], mode = "A", t = 185, playing = true, speedMul = 1, tour = false, vr = false;
@@ -548,6 +608,8 @@ function updateWorld(w, dt, time) {
   let qn = 0;
   w.machines.forEach((m, i) => {
     const [, level, cyc] = lv(w, i, tt), est = estAt(w, i, tt), run = !DOWN(level);
+    { const warnL = level === "warn" || level === "alarm", u = level === "alarm" ? 1 : 0.5; m.ghost.visible = warnL; if (warnL) { m.ghostMat.opacity = (0.1 + 0.2 * u) * (0.55 + 0.45 * Math.sin(time * (3 + 5 * u))); m.ghost.rotation.z = 0.035 * u * Math.sin(time * 8); m.ghost.position.y = -0.04 * u * (0.5 + 0.5 * Math.sin(time * 5)); }
+      const sr = shapRows(w, i, tt, level); m.shp.visible = !!sr; if (sr) drawShap(m, sr); }
     const target = playing || true ? (run ? 1 : 0) : 0; m.anim += (target - m.anim) * Math.min(1, dt * 4);
     const sp = m.anim * (playing ? 1 : 0.0);
     m.phase = (m.phase || 0) + dt * sp * speedMul;
@@ -609,7 +671,7 @@ function updateWorld(w, dt, time) {
   });
   w.inst.instanceMatrix.needsUpdate = true;
   w.belt.material.map.offset.x -= dt * 0.04 * (playing ? 1 : 0) * speedMul * (anyDown.some(Boolean) ? 0.5 : 1);
-  updateWorkers(w, dt, time, tt); updateAGV(w.agv, dt, time);
+  updateWorkers(w, dt, time, tt); updateAGV(w.agv, dt, time); updateHub(w, dt, time, tt);
   w.scada.acc += dt; if (w.scada.acc > 0.4) { w.scada.acc = 0; drawScada(w); }
 }
 
@@ -732,9 +794,10 @@ function hud() {
 function buildUI() {
   const n = T_(), s = document.getElementById("scen");
   s.innerHTML = ["A", "B", "C", "S"].map((m) => `<button data-m="${m}" class="${m === mode ? "on" : ""}">${n[m]}</button>`).join("") +
-    `<button id="livb" class="${LIVE.on ? "on" : ""}">● Live</button><button id="walkb" class="${walk.on ? "on" : ""}">🚶 ${lang === "el" ? "Περπάτημα" : "Walk"}</button><button id="handb" class="${hand.on ? "on" : ""}">✋ ${lang === "el" ? "Χέρι" : "Hand"}</button>${walk.on ? `<button id="gyrob" class="${walk.gyro ? "on" : ""}">🧭 ${lang === "el" ? "Γυροσκόπιο" : "Gyro"}</button>` : ""}<button id="tourb" class="${tour ? "on" : ""}">${n.tour}</button>${SHOW_VR ? `<button id="vrb">${n.vr}</button>` : ""}<button id="resetb">${n.reset}</button>`;
+    `<button id="demob">🎬 Demo</button><button id="wib" class="${WI.open ? "on" : ""}">🎛 What-if</button><button id="livb" class="${LIVE.on ? "on" : ""}">● Live</button><button id="walkb" class="${walk.on ? "on" : ""}">🚶 ${lang === "el" ? "Περπάτημα" : "Walk"}</button><button id="handb" class="${hand.on ? "on" : ""}">✋ ${lang === "el" ? "Χέρι" : "Hand"}</button>${walk.on ? `<button id="gyrob" class="${walk.gyro ? "on" : ""}">🧭 ${lang === "el" ? "Γυροσκόπιο" : "Gyro"}</button>` : ""}<button id="tourb" class="${tour ? "on" : ""}">${n.tour}</button>${SHOW_VR ? `<button id="vrb">${n.vr}</button>` : ""}<button id="resetb">${n.reset}</button>`;
   s.querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => setMode(b.dataset.m));
   document.getElementById("tourb").onclick = () => { tour = !tour; syncTour(); };
+  document.getElementById("demob").onclick = () => (DEMO.on ? stopDemo() : startDemo()); document.getElementById("wib").onclick = toggleWi;
   document.getElementById("livb").onclick = () => (LIVE.on ? stopLive() : startLive());
   document.getElementById("walkb").onclick = () => (walk.on ? exitWalk() : enterWalk());
   document.getElementById("handb").onclick = toggleHand; const gb = document.getElementById("gyrob"); if (gb) gb.onclick = toggleGyro;
@@ -745,7 +808,7 @@ function buildUI() {
 }
 function syncTour() { const b = document.getElementById("tourb"); if (b) b.classList.toggle("on", tour); }
 function syncPlay() { document.getElementById("play").textContent = playing ? "❚❚" : "▶"; }
-document.getElementById("lang").onclick = () => { lang = lang === "el" ? "en" : "el"; buildUI(); hud(); buildSettings(); panelDirty = true; if (LIVE.on) { buildLive(); updateLive(); } };
+document.getElementById("lang").onclick = () => { lang = lang === "el" ? "en" : "el"; buildUI(); hud(); buildSettings(); panelDirty = true; if (WI.open) wiBuild(); if (LIVE.on) { buildLive(); updateLive(); } };
 document.getElementById("play").onclick = () => { playing = !playing; syncPlay(); };
 const tl = document.getElementById("tl");
 tl.oninput = () => { t = parseFloat(tl.value); hud(); };
@@ -1062,17 +1125,18 @@ function liveInit(m) {
   m.stations.forEach((st) => { const a = m.hist[st].map(normS), f = a[0] || [125, "ok", 0]; w.state[st] = Array(off).fill(f).concat(a); ensureLen(w.state[st], 3);
     const q = m.queues[st]; w.queues[st] = Array(off).fill(q[0] || 0).concat(q); ensureLen(w.queues[st], 3); });
   w.wip = Array(off).fill(m.wip[0] || 0).concat(m.wip); ensureLen(w.wip, 3);
+  m.log.forEach((e) => w.orders.push({station:e.station, t:e.t, dur:e.type === "maintenance" ? 2 : 8, kind:e.type === "maintenance" ? "maint" : "fail"}));
   D.worlds.L = w; D.H = Math.max(2, m.t); D.theta = m.theta; D.warn = m.warn; D.cap = m.cap; D.cost_m = m.cost_m; D.cost_f = m.cost_f; D.shap = D.shap || [];
   LIVE.t = m.t; LIVE.totals = m.totals; LIVE.autopilot = m.autopilot; LIVE.log = m.log.slice(); LIVE.recs = []; LIVE.last = null; t = m.t;
   if (mode !== "L") { mode = "L"; setMode("L"); buildUI(); } else { setMode("L"); }
-  playing = true; syncPlay(); hud(); updateLive();
+  playing = true; syncPlay(); hud(); updateLive(); if (WI.P) wiApply(true);
 }
 function liveTick(m) {
   const w = D.worlds.L; if (!w) return;
   LIVE.last = m; D.H = Math.max(2, m.t);
   D.stations.forEach((st) => { const r = m.stations[st]; setAt(w.state[st], m.t, [r.est == null ? 125 : r.est, r.level, r.cycle]); setAt(w.queues[st], m.t, m.queues[st]); if (r.unit != null) D.units[st] = r.unit; ensureLen(w.state[st], D.H + 2); ensureLen(w.queues[st], D.H + 2); });
   setAt(w.wip, m.t, m.wip); ensureLen(w.wip, D.H + 2);
-  m.events.forEach((e) => { if (e.type !== "restart") LIVE.log.push(e); });
+  m.events.forEach((e) => { if (e.type !== "restart") { LIVE.log.push(e); w.orders.push({station:e.station, t:e.t, dur:e.type === "maintenance" ? 2 : 8, kind:e.type === "maintenance" ? "maint" : "fail"}); } });
   D.stations.forEach((st) => { if (m.stations[st].status === "running") LIVE.nS++; });
   m.events.forEach((e) => { if (e.type === "maintenance" || e.type === "random_failure") { LIVE.nC++; LIVE.lastC = (e.type === "maintenance" ? "🔧 " : "⚡ ") + T_().names[e.station]; } });
   const pulse = (id) => { const x = document.getElementById(id); if (x) { x.classList.remove("pulse"); void x.offsetWidth; x.classList.add("pulse"); } }; pulse("lar1"); if (m.events.some((e) => e.type === "maintenance" || e.type === "random_failure")) pulse("lar2");
@@ -1085,7 +1149,7 @@ function startLive() {
   D.H = 2; mode = "L"; setMode("L"); buildUI(); hud();
   const open = () => { try { const ws = new WebSocket(LURL); LIVE.ws = ws;
     ws.onopen = () => { LIVE.connected = true; updateLive(); hud(); };
-    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === "init") liveInit(m); else if (m.type === "state") liveTick(m); else if (m.type === "autopilot") { LIVE.autopilot = m.on; updateLive(); } };
+    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === "init") liveInit(m); else if (m.type === "state") liveTick(m); else if (m.type === "autopilot") { LIVE.autopilot = m.on; updateLive(); } else if (m.type === "params") { D.cost_m = m.cost_m; D.cost_f = m.cost_f; wiRender(); } };
     ws.onclose = () => { LIVE.connected = false; updateLive(); hud(); if (LIVE.on) setTimeout(open, 2000); };
     ws.onerror = () => {}; } catch (_) { LIVE.connected = false; } };
   open();
@@ -1123,6 +1187,69 @@ function updateLive() {
     rc.querySelectorAll("[data-o]").forEach((b) => b.onclick = () => lsend({cmd:"order", station:b.dataset.o})); }
 }
 
+
+// ---------- what-if ----------
+const WI = {open:false, P:null};
+const WT = {el:{title:"Τι θα γινόταν αν…", sl:{repair_f:"Κόστος επισκευής βλάβης (€)", repair_m:"Κόστος προγραμματισμένης συντήρησης (€)", delay:"Κόστος καθυστέρησης (€ ανά προϊόν-ώρα)", down_f:"Στάση βλάβης (ώρες)", down_m:"Στάση συντήρησης (ώρες)"}, st:"Σταθμός", m:"Συντήρηση", f:"Βλάβη", sv:"Κέρδος", reset:"Αρχικές τιμές", twin:"Με twin", no:"Χωρίς twin", save:"Εξοικονόμηση", note:"Τα κόστη ξαναϋπολογίζονται άμεσα. Οι ουρές στο 3D μένουν όπως προσομοιώθηκαν (2 ώρες / 8 ώρες). Στο Live οι νέες διάρκειες εφαρμόζονται και στο εργοστάσιο.", lv:"Ζωντανά: συντηρήσεις / βλάβες / εξοικονόμηση"},
+  en:{title:"What if…", sl:{repair_f:"Failure repair cost (€)", repair_m:"Planned maintenance cost (€)", delay:"Delay cost (€ per product-hour)", down_f:"Failure downtime (hours)", down_m:"Maintenance downtime (hours)"}, st:"Station", m:"Maint.", f:"Failure", sv:"Gain", reset:"Reset", twin:"With twin", no:"Without twin", save:"Savings", note:"Costs are recomputed instantly. Queues in 3D stay as simulated (2 h / 8 h). In Live mode the new durations are applied to the plant as well.", lv:"Live: maintenance / failures / saved"}};
+const WSL = {repair_f:[500, 10000, 100], repair_m:[50, 3000, 50], delay:[0, 20, 0.5], down_f:[2, 16, 1], down_m:[1, 8, 1]};
+function wiApply(send) {
+  const P = WI.P; D.stations.forEach((st) => { D.cost_m[st] = P.repair_m + D.extra[st][P.down_m] * P.delay; D.cost_f[st] = P.repair_f + D.extra[st][P.down_f] * P.delay; });
+  if (LIVE.on && send) lsend(Object.assign({cmd:"params"}, P)); if (typeof hud === "function" && worlds.length) hud(); wiRender();
+}
+function toggleWi() { WI.open = !WI.open; if (WI.open) { if (!WI.P) WI.P = Object.assign({}, D.params); wiBuild(); } document.getElementById("wi").style.display = WI.open ? "block" : "none"; buildUI(); }
+function wiBuild() {
+  const n = WT[lang], el = document.getElementById("wi"), P = WI.P;
+  el.innerHTML = `<h3>${n.title}</h3>` + Object.keys(WSL).map((k) => `<div class="sl"><div><span>${n.sl[k]}</span><b id="wv_${k}">${P[k]}</b></div><input type="range" data-k="${k}" min="${WSL[k][0]}" max="${WSL[k][1]}" step="${WSL[k][2]}" value="${P[k]}"></div>`).join("") +
+    `<div id="wres"></div><div class="row2" style="display:flex;gap:6px;margin-top:8px"><button id="wreset">${n.reset}</button></div><div class="sub" style="margin-top:8px">${n.note}</div>`;
+  el.querySelectorAll("input[data-k]").forEach((i) => i.oninput = () => { WI.P[i.dataset.k] = parseFloat(i.value); document.getElementById("wv_" + i.dataset.k).textContent = i.value; wiApply(false); i.onchange = () => wiApply(true); });
+  el.querySelectorAll("input[data-k]").forEach((i) => i.onchange = () => wiApply(true));
+  el.querySelector("#wreset").onclick = () => { WI.P = Object.assign({}, D.params); wiBuild(); wiApply(true); };
+  wiRender();
+}
+function wiRender() {
+  const r = document.getElementById("wres"); if (!r || !WI.open) return; const n = WT[lang], fm = (v) => Math.round(v).toLocaleString("en-US");
+  let h = `<table><tr><th>${n.st}</th><th>${n.m}</th><th>${n.f}</th><th>${n.sv}</th></tr>` + D.stations.map((st) => `<tr><td>${T_().names[st]}</td><td>€${fm(D.cost_m[st])}</td><td>€${fm(D.cost_f[st])}</td><td>€${fm(D.cost_f[st] - D.cost_m[st])}</td></tr>`).join("") + "</table>";
+  if (LIVE.on) { const T = LIVE.totals; h += `<div class="res">${n.lv}:<br>${T.n_maint} / ${T.n_fail} / €${fm(T.saved)}</div>`; }
+  else if (D.worlds.A && D.worlds.B) { const a = eventCost("A", D.H), b = eventCost("B", D.H); h += `<div class="res">${n.twin}: €${fm(a)}<br>${n.no}: €${fm(b)}<br>${n.save}: €${fm(b - a)}</div>`; }
+  r.innerHTML = h;
+}
+
+// ---------- Demo παρουσίασης ----------
+const DEMO = {on:false, step:-1, goal:null, endAt:0};
+const DTX = {el:["Ο twin παρακολουθεί κάθε μηχανή", "Βλέπει τη φθορά πριν χαλάσει", "Ο twin δίνει εντολή συντήρησης", "Χωρίς twin η μηχανή συνεχίζει να φθείρεται", "Χωρίς twin: βλάβη", "Αποτέλεσμα"], en:["The twin watches every machine", "It sees the wear before it fails", "The twin orders maintenance", "Without a twin the machine keeps wearing out", "Without a twin: failure", "Result"]};
+function demoText(st) {
+  const el = lang === "el", A = eventCost("A", D.H), B = eventCost("B", D.H), fm = (v) => Math.round(v).toLocaleString("en-US"), as = "Συναρμολόγηση";
+  return [el ? "Δύο ίδιες γραμμές παραγωγής: η μπροστινή χωρίς twin, η πίσω με twin. Οι αισθητήρες στέλνουν δεδομένα στον κόμβο Digital Twin (γαλάζια σωματίδια)." : "Two identical production lines: the front one without a twin, the back one with it. Sensors stream data to the Digital Twin hub (cyan particles).",
+    el ? "Η μηχανή Συναρμολόγησης φθείρεται. Το κόκκινο «φάντασμα» δείχνει τι θα γίνει, και το SHAP εξηγεί ποιοι αισθητήρες το προκαλούν." : "The Assembly machine is wearing out. The red “ghost” shows what is coming, and SHAP explains which sensors cause it.",
+    el ? `Ο twin στέλνει εντολή (πορτοκαλί σωματίδια). Συντήρηση 2 ωρών, κόστος €${fm(D.cost_m[as])}. Ο τεχνικός τρέχει στη μηχανή.` : `The twin sends a command (orange particles). 2-hour maintenance, cost €${fm(D.cost_m[as])}. The technician runs to the machine.`,
+    el ? "Η γραμμή χωρίς twin δεν ξέρει τίποτα. Η ίδια μηχανή συνεχίζει να δουλεύει μέχρι να σπάσει." : "The line without a twin knows nothing. The same machine keeps running until it breaks.",
+    el ? `Βλάβη! Στάση 8 ωρών, κόστος επισκευής €${fm(D.cost_f[as])} και ουρές που μεγαλώνουν.` : `Failure! 8-hour stop, repair cost €${fm(D.cost_f[as])} and growing queues.`,
+    el ? `Με twin: €${fm(A)} · Χωρίς twin: €${fm(B)} · Εξοικονόμηση €${fm(B - A)}` : `With twin: €${fm(A)} · Without: €${fm(B)} · Saved €${fm(B - A)}`][st];
+}
+function demoGoal(st) {
+  const as = XS[1], zA = worlds[0].z, zB = worlds[1].z;
+  return [{th:0.6, ph:1.0, r:31, tx:0, ty:1.8, tz:0}, {th:0.3, ph:1.15, r:8, tx:as, ty:1.8, tz:zA}, {th:-0.35, ph:1.0, r:12, tx:as * 0.5, ty:3.2, tz:zA}, {th:-0.3, ph:1.15, r:8, tx:as, ty:1.8, tz:zB}, {th:0.1, ph:1.05, r:13, tx:as, ty:1.7, tz:zB}, {th:0.5, ph:1.0, r:31, tx:0, ty:1.8, tz:0}][st];
+}
+function setCap(st) { const el = document.getElementById("cap"); el.innerHTML = `<small>${DTX[lang][st]}</small>${demoText(st)}`; el.style.display = "block"; }
+function startDemo() {
+  if (LIVE.on) stopLive(true); if (walk.on) exitWalk(); if (WI.open) toggleWi();
+  DEMO.on = true; DEMO.step = -1; tour = false; syncTour(); mode = "S"; setMode("S"); t = D.t_warn - 19; playing = true; speedMul = 0.42; tl.value = t; syncPlay(); closePanel();
+  document.body.classList.add("demo"); buildUI(); hud();
+}
+function stopDemo() {
+  DEMO.on = false; document.body.classList.remove("demo"); document.getElementById("cap").style.display = "none"; speedMul = 1; playing = false; syncPlay();
+  mode = "A"; setMode("A"); t = 185; tl.value = t; cam.th = 0; buildUI(); hud();
+}
+function demoFrame(dt) {
+  if (!DEMO.on || !worlds.length) return;
+  const st = t >= D.H - 0.01 ? 5 : t >= D.t_fail ? 4 : t >= D.t_order + 3 ? 3 : t >= D.t_order ? 2 : t >= D.t_warn ? 1 : 0;
+  if (st !== DEMO.step) { DEMO.step = st; DEMO.goal = demoGoal(st); setCap(st); if (st === 5) { playing = false; syncPlay(); DEMO.endAt = performance.now() + 11000; } }
+  const g = DEMO.goal, k = Math.min(1, dt * 1.7); ["th", "ph", "r", "tx", "ty", "tz"].forEach((p) => { cam[p] += (g[p] - cam[p]) * k; });
+  if (st === 5 && performance.now() > DEMO.endAt) stopDemo();
+}
+document.getElementById("demox").onclick = () => stopDemo();
+
 // ---------- κύκλος ζωής ----------
 function resize() { renderer.setSize(innerWidth, innerHeight, false); if (composer) composer.setSize(innerWidth, innerHeight); showRot(); }
 addEventListener("resize", resize);
@@ -1134,6 +1261,7 @@ function render() {
   worlds.forEach((w) => { updateWorld(w, dt, time); drawTitle(w, T_()[w.key]); });
   { const a = dustG.attributes.position, ar = a.array; for (let k = 0; k < DUST_N; k++) { ar[k*3+1] += dt * (0.05 + (k % 7) * 0.012); ar[k*3] += Math.sin(time * 0.2 + k) * dt * 0.05; if (ar[k*3+1] > 7) ar[k*3+1] = 0; } a.needsUpdate = true; }
   acc += dt; if (acc > 0.1) { acc = 0; hud(); }
+  demoFrame(dt);
   if (walk.on && !vr) stepWalk(dt); else if (hand.on && !vr) { cam.th -= hand.rx * dt * 1.8; cam.ph = Math.max(0.25, Math.min(1.5, cam.ph - hand.ry * dt * 1.2)); cam.r = Math.max(6, Math.min(40, cam.r * (1 - hand.zoom * dt * 1.2))); if (hand.rx || hand.ry) { tour = false; syncTour(); } }
   applyCamera(); audioUpdate(time);
   fpsN++; fpsT += dt;

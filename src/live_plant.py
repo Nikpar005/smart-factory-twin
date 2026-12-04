@@ -34,6 +34,7 @@ class Plant:
         self.feat = useful_features(train)
         self.life = train.groupby("unit")["cycle"].max().to_dict()
         self.rows = {u: g[self.feat].to_numpy(dtype=float) for u, g in train.groupby("unit")}
+        self.down_m, self.down_f = DOWN_M, DOWN_F
         self.reset(0)
 
     def reset(self, seed):
@@ -71,10 +72,10 @@ class Plant:
             e = self.st[s]
             action = self.cmd.pop(s, None)
             if e["status"] == "running" and action == "maintain":
-                e.update(status="down", kind="maint", down_left=DOWN_M)
+                e.update(status="down", kind="maint", down_left=self.down_m)
                 events.append(dict(type="maintenance", station=s, t=self.t, true_rul=e["life"] - e["cycle"], unit=e["unit"]))
             elif e["status"] == "running" and action == "fail":
-                e.update(status="down", kind="fail", down_left=DOWN_F)
+                e.update(status="down", kind="fail", down_left=self.down_f)
                 events.append(dict(type="random_failure", station=s, t=self.t, true_rul=e["life"] - e["cycle"], unit=e["unit"]))
             if e["status"] == "down":
                 readings[s] = dict(status="down", kind=e["kind"])
@@ -87,7 +88,7 @@ class Plant:
             true_rul = e["life"] - e["cycle"]
             readings[s] = dict(status="running", unit=e["unit"], cycle=e["cycle"], sensors=self.rows[e["unit"]][e["cycle"] - 1].tolist(), truth=true_rul)
             if true_rul <= 0:
-                e.update(status="down", kind="fail", down_left=DOWN_F)
+                e.update(status="down", kind="fail", down_left=self.down_f)
                 events.append(dict(type="failure", station=s, t=self.t, true_rul=0, unit=e["unit"]))
         return dict(type="tick", t=self.t, readings=readings, events=events)
 
@@ -106,6 +107,8 @@ async def main(port, sec):
                     plant.command(m["station"], m["action"])
                 elif m.get("cmd") == "speed":
                     cfg["sec"] = max(0.02, float(m["sec"]))
+                elif m.get("cmd") == "params":
+                    plant.down_m, plant.down_f = int(m.get("down_m", plant.down_m)), int(m.get("down_f", plant.down_f))
                 elif m.get("cmd") == "pause":
                     cfg["run"] = bool(m.get("run", True))
                 elif m.get("cmd") == "reset":

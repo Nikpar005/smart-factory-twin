@@ -86,7 +86,7 @@ body.vr #vrexit{display:block}
 <div class="hud top">
   <div class="row" style="justify-content:space-between;align-items:flex-start">
     <div><div class="brand">Smart Factory Twin · 3D</div><div class="sub" id="sub"></div></div>
-    <div class="row"><span class="chip" id="chip"></span><button id="fs" title="Full screen">⛶</button><button id="snd" title="Sound">🔇</button><button id="gear" title="Settings">⚙</button><button id="lang">EN</button></div>
+    <div class="row"><span class="chip" id="chip"></span><button id="fs" title="Full screen">⛶</button><button id="snd" title="Sound">🔇</button><button id="shot" title="Screenshot">📷</button><button id="gear" title="Settings">⚙</button><button id="lang">EN</button></div>
   </div>
   <div class="seg" id="scen"></div>
 </div>
@@ -630,10 +630,33 @@ function makeEnv(grp) {
   // επιθεωρητής και συσκευαστής δίπλα στα μηχανήματα
   E.insp = makeWorker(0x14b8a6, 0xf8fafc, XS[2] + 0.95, 2.9); E.insp.yaw = Math.PI; grp.add(E.insp.g); const tab = box(0.34, 0.24, 0.03, new THREE.MeshBasicMaterial({color:new THREE.Color(0x22d3ee).multiplyScalar(1.5)}), 0, 1.1, 0.36); E.insp.rot.add(tab);
   E.pk = makeWorker(0xa855f7, 0xf8fafc, XS[3] + 0.95, 2.9); E.pk.yaw = Math.PI; grp.add(E.pk.g);
+  // λεκέδες/φθορά δαπέδου
+  for (let k = 0; k < 16; k++) { const sc = 0.8 + Math.abs(Math.sin(k * 5.3)) * 2.2; const st = new THREE.Mesh(new THREE.PlaneGeometry(sc * 1.3, sc), new THREE.MeshBasicMaterial({map:GLOW, color:k % 3 ? 0x05080d : 0x3a2a10, transparent:true, opacity:0.28 + (k % 4) * 0.05, depthWrite:false})); st.rotation.x = -Math.PI / 2; st.rotation.z = k * 1.7; st.position.set(-18 + (k * 7.3) % 36, 0.028, -4.5 + (k * 3.9) % 11); grp.add(st); }
+  // γερανός οροφής
+  { const cr = new THREE.Group(); cr.position.y = 6.7; const rg = new THREE.Group(); grp.add(cr);
+    [-3.4, 3.4].forEach((zz) => cr.add(box(48, 0.14, 0.14, metal, 0, 0, zz)));
+    const br = new THREE.Group(); br.add(box(0.4, 0.36, 7.2, blueM, 0, -0.3, 0), box(0.5, 0.2, 0.5, darkM, 0, -0.1, 3.4), box(0.5, 0.2, 0.5, darkM, 0, -0.1, -3.4));
+    const tr = new THREE.Group(); tr.add(box(0.8, 0.3, 0.9, orangeM, 0, -0.6, 0)); br.add(tr);
+    const rope = box(0.04, 1, 0.04, darkM, 0, 0, 0); tr.add(rope); const hook = new THREE.Group(); hook.add(box(0.3, 0.3, 0.3, yellowM, 0, 0, 0), box(0.06, 0.4, 0.06, darkM, 0, -0.3, 0)); tr.add(hook);
+    const cargo = makePallet(); cargo.userData.set(6); cargo.visible = false; hook.add(cargo); cargo.position.set(0, -1.4, 0);
+    cr.add(br); E.cr = {br, tr, rope, hook, cargo, x:-6, z:0, st:"idle", t:0}; }
+  E.alarmL = new THREE.PointLight(0xff3020, 0, 16); E.alarmL.position.set(0, 6, 1); grp.add(E.alarmL);
   E.I = {st:"away", t:7, n:0}; E.O = {st:"away", t:5, n:0}; return E;
 }
 function updateEnv(w, dt, time) {
   const E = w.env, go = playing ? speedMul : 0, d = dt * go;
+  { const C = E.cr; C.t += d; const sp = 3.2 * d; let tx = C.x, hl = 0;
+    const mv = (to) => { const dx = to - C.x; if (Math.abs(dx) < sp) { C.x = to; return true; } C.x += Math.sign(dx) * sp; return false; };
+    if (C.st === "idle") { if (C.t > 3) { C.st = "toA"; C.t = 0; } }
+    else if (C.st === "toA") { if (mv(-15.6)) { C.st = "dnA"; C.t = 0; } }
+    else if (C.st === "dnA") { C.hl = Math.min(3.9, (C.hl || 0) + 2.2 * d); if (C.hl >= 3.9) { C.cargo.visible = true; C.st = "upA"; C.t = 0; } }
+    else if (C.st === "upA") { C.hl = Math.max(0, C.hl - 2.2 * d); if (C.hl <= 0) C.st = "toB"; }
+    else if (C.st === "toB") { if (mv(15.2)) C.st = "dnB"; }
+    else if (C.st === "dnB") { C.hl = Math.min(3.9, C.hl + 2.2 * d); if (C.hl >= 3.9) { C.cargo.visible = false; C.st = "upB"; C.t = 0; } }
+    else if (C.st === "upB") { C.hl = Math.max(0, C.hl - 2.2 * d); if (C.hl <= 0) C.st = "back"; }
+    else if (C.st === "back") { if (mv(-6)) { C.st = "idle"; C.t = 0; } }
+    const h = C.hl || 0; C.br.position.x = C.x; C.rope.scale.y = 0.4 + h; C.rope.position.y = -0.8 - (0.4 + h) / 2 + 0.2; C.hook.position.y = -0.8 - h - 0.2; }
+  { let any = false; w.machines.forEach((m, i) => { if (DOWN(lv(w, i, Math.max(1, t))[1])) any = true; }); E.alarmL.intensity = any ? 1.2 + 2.2 * Math.max(0, Math.sin(time * 5)) : 0; E.cr.br.parent.visible = w.rig.visible; }
   // εισερχόμενο φορτηγό
   { const I = E.I; I.t += d; let off = 30;
     if (I.st === "away") { if (I.t >= 8) { I.st = "arrive"; I.t = 0; I.n = 0; E.tin.pal.forEach((p) => { p.visible = true; }); } }
@@ -661,6 +684,7 @@ function updateEnv(w, dt, time) {
   { const k = E.pk, a = Math.sin(time * 3.1 * (go ? 1 : 0)); k.g.position.set(k.x, 0, k.z); k.rot.rotation.y = k.yaw; k.armL.rotation.x = -0.9 + a * 0.45; k.armR.rotation.x = -0.9 - a * 0.45; k.head.rotation.x = 0.35; }
 }
 // ---------- η αίθουσα: τοίχοι, ράφια, κολώνες ----------
+const STEAM = {puffs:[], eng:null};
 (function buildHall() {
   const hall = new THREE.Group(); scene.add(hall);
   const wallM = new THREE.MeshStandardMaterial({color:0x2a4268, roughness:0.85, metalness:0.1}), band = new THREE.MeshStandardMaterial({color:0xff8a2b, roughness:0.6, emissive:0x502200, emissiveIntensity:0.3});
@@ -678,6 +702,33 @@ function updateEnv(w, dt, time) {
     for (let L = 0; L < 3; L++) { const y = 0.5 + L * 1.5; [-0.55, 0.55].forEach((dz) => hall.add(box(3.1, 0.1, 0.08, orangeM, x, y, z + dz))); hall.add(box(3.0, 0.04, 1.1, darkM, x, y - 0.05, z));
       for (let b = 0; b < 4; b++) rackBoxes.push([x - 1.2 + b * 0.8 + (Math.sin(x * 3 + L + b) * 0.05), y + 0.22, z + Math.sin(b * 2.3 + r) * 0.2, 0.55 + 0.2 * Math.abs(Math.sin(x + b)), 0.3 + 0.25 * Math.abs(Math.cos(L + b)), 0.6]); }
   }
+  // σωληνώσεις, σχάρες καλωδίων, ασφάλεια, γραφείο ελέγχου
+  const pipeM = new THREE.MeshStandardMaterial({color:0x8d98a8, metalness:0.9, roughness:0.3, envMapIntensity:1.3}), pipeR = new THREE.MeshStandardMaterial({color:0xc0392b, metalness:0.5, roughness:0.4}), pipeB = new THREE.MeshStandardMaterial({color:0x2d6df0, metalness:0.5, roughness:0.4});
+  const hp = (m, r, len, x, y, z, ax) => { const o = cyl(r, r, len, m, x, y, z, 12); if (ax === "x") o.rotation.z = Math.PI / 2; else if (ax === "z") o.rotation.x = Math.PI / 2; hall.add(o); return o; };
+  hp(pipeM, 0.16, 62, 0, 8.6, -17.2, "x"); hp(pipeR, 0.1, 62, 0, 8.2, -17.2, "x"); hp(pipeB, 0.1, 62, 0, 7.85, -17.2, "x");
+  for (let k = -5; k <= 5; k++) { hall.add(box(0.12, 0.5, 0.3, metal, k * 5.6 + 1.2, 8.35, -17.2)); }
+  hp(pipeM, 0.14, 40, -26.3, 8.2, -3, "z"); hp(pipeR, 0.09, 40, 26.3, 8.2, -3, "z"); hp(pipeB, 0.09, 40, 26.3, 7.8, -3, "z");
+  hall.add(box(62, 0.08, 0.5, darkM, 0, 8.95, -15.8)); hall.add(box(62, 0.04, 0.5, metal, 0, 8.9, -15.8));
+  for (let k = -5; k <= 5; k += 2) hall.add(box(0.5, 0.5, 0.14, orangeM, k * 5.2, 5.1, -17.88));
+  // πινακίδες EXIT, πυροσβεστήρες, PPE
+  const exitS = (x, y, z, ry) => { const sp = signSprite("EXIT ➜", "#22C55E", 1.8, 0.5); sp.position.set(x, y, z); hall.add(sp); };
+  exitS(-25.5, 4.4, 8); exitS(25.5, 4.4, 8); exitS(0, 4.4, -17.5);
+  const ext = (x, z) => { hall.add(cyl(0.14, 0.14, 0.6, new THREE.MeshStandardMaterial({color:0xd62828, metalness:0.4, roughness:0.4}), x, 0.9, z, 14), box(0.45, 1.6, 0.04, whiteM, x, 1.0, z - 0.2)); };
+  ext(-9.5, -17.6); ext(9.5, -17.6); ext(-26.4, 4); ext(26.4, 4);
+  const ppe = signSprite(lang === "el" ? "ΚΡΑΝΟΣ & ΓΙΛΕΚΟ ΥΠΟΧΡΕΩΤΙΚΑ" : "HARD HAT & VEST REQUIRED", "#F59E0B", 5.2, 0.7); ppe.position.set(-26.3, 3.4, -9); ppe.rotation.y = Math.PI / 2; hall.add(ppe);
+  const ppe2 = signSprite(lang === "el" ? "ΠΡΟΣΟΧΗ: ΚΙΝΟΥΜΕΝΑ ΜΕΡΗ" : "CAUTION: MOVING PARTS", "#EF4444", 5.2, 0.7); ppe2.position.set(26.3, 3.4, -9); ppe2.rotation.y = -Math.PI / 2; hall.add(ppe2);
+  // γραφείο ελέγχου με τζαμαρία
+  { const cg = new THREE.Group(); cg.position.set(-22, 0, -9);
+    cg.add(box(6.2, 0.2, 4.2, darkM, 0, 0.1, 0), box(6.2, 0.12, 4.2, metal, 0, 3.0, 0));
+    [[-3, -2], [3, -2], [-3, 2], [3, 2]].forEach(([x, z]) => cg.add(box(0.12, 3, 0.12, yellowM, x, 1.5, z)));
+    cg.add(box(6, 2.4, 0.04, glassM, 0, 1.6, 2), box(0.04, 2.4, 4, glassM, 3, 1.6, 0), box(0.04, 2.4, 4, glassM, -3, 1.6, 0));
+    cg.add(box(5.4, 0.1, 1.2, whiteM, 0, 0.85, -1.2));
+    for (let k = 0; k < 3; k++) { const sc = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), new THREE.MeshBasicMaterial({color:new THREE.Color(k === 1 ? 0x22d3ee : 0x4fb3ff).multiplyScalar(1.4)})); sc.position.set(-1.7 + k * 1.7, 1.65, -1.55); cg.add(sc); }
+    const cs = signSprite(lang === "el" ? "ΚΕΝΤΡΟ ΕΛΕΓΧΟΥ · DIGITAL TWIN" : "CONTROL ROOM · DIGITAL TWIN", "#3B82F6", 5.6, 0.7); cs.position.set(0, 3.7, 2); cg.add(cs);
+    const eng = makeWorker(0x6366f1, 0xf8fafc, 0.4, -0.2); eng.g.position.set(0.4, 0.1, -0.2); cg.add(eng.g); STEAM.eng = eng;
+    const cl = new THREE.PointLight(0x7fb0ff, 0.8, 9); cl.position.set(0, 2.5, 0); cg.add(cl); hall.add(cg); }
+  // ατμός από βαλβίδες
+  [[-14, 7.5, -17], [3, 7.5, -17], [16, 7.5, -17], [26, 7.4, -9]].forEach(([x, y, z], k) => { for (let q = 0; q < 4; q++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:0xe8f0ff, transparent:true, opacity:0, depthWrite:false})); sp.position.set(x, y, z); sp.userData = {x, y, z, ph:k * 1.3 + q * 0.5}; hall.add(sp); STEAM.puffs.push(sp); } });
   const rb = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), boxMat, rackBoxes.length); rb.castShadow = false;
   { const m4 = new THREE.Matrix4(), p3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(); rackBoxes.forEach((b, i) => { m4.compose(p3.set(b[0], b[1], b[2]), q4, s3.set(b[3], b[4], b[5])); rb.setMatrixAt(i, m4); }); } hall.add(rb);
 })();
@@ -700,11 +751,11 @@ function buildWorld(key, z) {
   grp.add(box(22, 0.1, 0.12, metalL, 0, 0.5, 0.7)); grp.add(box(22, 0.1, 0.12, metalL, 0, 0.5, -0.7));
   const machines = D.stations.map((n, i) => { const m = buildMachine(n, i); grp.add(m.g);
     m.sens = label(1.5, 0.82); m.sens.position.set(2.15, 1.7, 1.45); m.g.add(m.sens);
-    m.cones = new THREE.Group(); [-1.55, 1.55].forEach((xx) => { m.cones.add(cyl(0.02, 0.16, 0.55, orangeM, xx, 0.3, 2.35, 12), cyl(0.115, 0.12, 0.09, whiteM, xx, 0.38, 2.35, 12)); }); m.cones.visible = false; m.g.add(m.cones);
+    m.cones = new THREE.Group(); [-1.55, 1.55].forEach((xx) => { m.cones.add(cyl(0.02, 0.16, 0.55, orangeM, xx, 0.3, 2.35, 12), cyl(0.115, 0.12, 0.09, whiteM, xx, 0.38, 2.35, 12)); }); m.cones.visible = false; m.g.add(m.cones); m.cost = label(2.2, 0.75); m.cost.position.set(0, 5.6, 0); m.cost.visible = false; m.g.add(m.cost);
     m.bm = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), new THREE.MeshBasicMaterial({color:0xff8a2b, transparent:true, opacity:0.5, blending:THREE.AdditiveBlending, depthWrite:false})); m.bm.position.y = 1.3; m.bm.visible = false; m.g.add(m.bm); m.boom = 0; m.pl = "";
     return m; });
   const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.3, 0.34), boxMat, 4*48 + 16);
-  inst.frustumCulled = false; inst.castShadow = true; grp.add(inst);
+  inst.frustumCulled = false; inst.castShadow = true; grp.add(inst); { const wc = new THREE.Color(1, 1, 1); for (let k = 0; k < inst.count; k++) inst.setColorAt(k, wc); }
   const title = label(6.6, 0.95); title.position.set(-9.2, 5.9, 0); grp.add(title);
   const flow = []; for (let k = 0; k < 14; k++) flow.push({x:-10 + k*1.4});
   EXTRAS.forEach((e) => { const o = e.gltf.scene.clone(true); o.scale.setScalar(e.scale || 1); o.position.set(...(e.pos || [0, 0, 0])); o.rotation.y = e.rot || 0; o.traverse((q) => { if (q.isMesh) q.castShadow = true; }); grp.add(o); });
@@ -753,7 +804,7 @@ function drawLabel(m, st, est, unit) {
   g.fillStyle = "#C9D3E0"; g.fillRect(bx + bw*D.theta/D.cap, by-6, 2, 30); g.fillRect(bx + bw*D.warn/D.cap, by-6, 2, 30);
   m.lab.userData.tex.needsUpdate = true;
 }
-let shakeV = 0;
+let shakeV = 0; const tmpC = new THREE.Color(), tmpS2 = new THREE.Vector3();
 const SENSN = {s4:["Θερμοκρασία LPT", "LPT temperature"], s11:["Πίεση HPC", "HPC pressure"], s7:["Πίεση HPC", "HPC pressure"], s12:["Ροή καυσίμου", "Fuel flow"]}, SENSC = ["#22d3ee", "#f59e0b"];
 function drawSens(m, i, cyc) {
   const key = i + "|" + cyc + "|" + lang; if (key === m.sKey) return; m.sKey = key; const sd = D.sensors && D.sensors[D.stations[i]]; if (!sd) return;
@@ -824,6 +875,7 @@ function updateWorld(w, dt, time) {
     drawLabel(m, level, est, D.units[m.name]);
     if (m.sens) { m.sens.visible = !LIVE.on; if (m.sens.visible) drawSens(m, i, cyc); }
     m.cones.visible = DOWN(level);
+    if (m.cost) { m.cost.visible = level === "fail"; if (m.cost.visible && m.cKey !== lang) { m.cKey = lang; const c = m.cost.userData.canvas, g = c.getContext("2d"), W = c.width / c.K, H = c.height / c.K; g.setTransform(c.K, 0, 0, c.K, 0, 0); g.clearRect(0, 0, W, H); g.fillStyle = "rgba(120,10,10,.92)"; g.fillRect(0, 0, W, H); g.strokeStyle = "#ff6b6b"; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4); g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "700 28px Inter, sans-serif"; g.fillText((lang === "el" ? "ΖΗΜΙΑ ΒΛΑΒΗΣ" : "FAILURE COST"), W / 2, 40); g.font = "800 44px Inter, sans-serif"; g.fillText("−" + fmt(D.cost_f[D.stations[i]] || 0) + " €", W / 2, 92); m.cost.userData.tex.needsUpdate = true; } }
     // σπίθες
     const attr = m.pts.geometry.attributes.position, arr = attr.array;
     m.pts.visible = level === "fail" && G.particles;
@@ -852,9 +904,10 @@ function updateWorld(w, dt, time) {
     b.x += dt * flowSp;
     for (let i = 0; i < 4; i++) if (anyDown[i] && b.x > XS[i] - 1.7 && b.x < XS[i] - 1.45 + dt * 3) { b.x = -10.5; }
     if (b.x > 10.5) b.x = -10.5;
-    tmpM.compose(tmpP.set(b.x, 0.67, 0), tmpQ.identity(), tmpS); w.inst.setMatrixAt(4*48 + k, tmpM);
+    { let stg = 0; for (let i = 0; i < 4; i++) if (b.x > XS[i] + 0.6) stg = i + 1; const SC = [[0.9, 0.7, 0.9], [0.8, 0.55, 0.8], [1.05, 0.9, 1.0], [1.05, 0.9, 1.0], [1.3, 1.1, 1.3]][stg], CL = [0x8a9099, 0xd9dee6, 0x3b82f6, 0x22c55e, 0xe8c48f][stg];
+      tmpC.setHex(CL); w.inst.setColorAt(4*48 + k, tmpC); tmpM.compose(tmpP.set(b.x, 0.5 + 0.17 * SC[1], 0), tmpQ.identity(), tmpS2.set(SC[0], SC[1], SC[2])); w.inst.setMatrixAt(4*48 + k, tmpM); }
   });
-  w.inst.instanceMatrix.needsUpdate = true;
+  w.inst.instanceMatrix.needsUpdate = true; w.inst.instanceColor.needsUpdate = true;
   w.belt.material.map.offset.x -= dt * 0.04 * (playing ? 1 : 0) * speedMul * (anyDown.some(Boolean) ? 0.5 : 1);
   updateWorkers(w, dt, time, tt); updateAGV(w.agv, dt, time); updateHub(w, dt, time, tt); updateEnv(w, dt, time);
   w.scada.acc += dt; if (w.scada.acc > 0.4) { w.scada.acc = 0; drawScada(w); }
@@ -1440,6 +1493,8 @@ function audioSources() {
         update(time, now) { pos(p, tk.g.position.x + (tk.g.scale.x < 0 ? 3.2 : -3.2), 1.5, w.z); const mv = (S_.st === "arrive" || S_.st === "leave") && playing, dk = (S_.st === "unload" || S_.st === "load") && playing; rb.g.gain.setTargetAtTime(mv ? 0.16 : dk ? 0.03 : 0, now, 0.2); ns.g.gain.setTargetAtTime(mv ? 0.12 : 0, now, 0.2); } }); });
   });
 }
+let shotReq = 0;
+document.getElementById('shot').onclick = () => { shotReq = 1; };
 function toggleSound() {
   if (!AU.ctx) audioInit(); AU.on = !AU.on; if (AU.ctx.state === "suspended") AU.ctx.resume(); document.getElementById("snd").textContent = AU.on ? "🔊" : "🔇"; document.getElementById("snd").classList.toggle("on", AU.on);
 }
@@ -1608,6 +1663,8 @@ function render() {
   acc += dt; if (acc > 0.1) { acc = 0; hud(); }
   demoFrame(dt);
   if (walk.on && !vr) stepWalk(dt); else if ((hand.on || PAD.act) && !vr) { const rx = hand.rx + PAD.rx, ry = hand.ry + PAD.ry, zm = hand.zoom + PAD.zoom; cam.th -= rx * dt * 1.8; cam.ph = Math.max(0.25, Math.min(1.5, cam.ph - ry * dt * 1.2)); cam.r = Math.max(6, Math.min(48, cam.r * (1 - zm * dt * 1.2))); if (rx || ry) { tour = false; syncTour(); } }
+  STEAM.puffs.forEach((sp) => { const u = ((time * 0.35 + sp.userData.ph) % 1.6) / 1.6; sp.position.set(sp.userData.x + Math.sin(sp.userData.ph * 7 + u * 3) * 0.4, sp.userData.y - u * 1.6, sp.userData.z + 0.2 + u * 0.3); sp.scale.setScalar(0.5 + u * 1.6); sp.material.opacity = 0.2 * Math.sin(Math.PI * u); });
+  if (STEAM.eng) { const k = STEAM.eng; k.armR.rotation.x = -1.0 + Math.sin(time * 3) * 0.12; k.armL.rotation.x = -0.9; k.head.rotation.x = 0.1 + Math.sin(time * 0.7) * 0.15; }
   applyCamera(); audioUpdate(time);
   fpsN++; fpsT += dt;
   if (fpsT >= 2) { const f = fpsN / fpsT; fpsN = 0; fpsT = 0; const fe = document.getElementById("fps"); if (S.fps) fe.textContent = f.toFixed(0) + " FPS";
@@ -1617,6 +1674,7 @@ function render() {
   renderer.setScissorTest(false); renderer.setRenderTarget(null); renderer.clear();
   camera.aspect = W / H_; camera.fov = walk.on ? walk.fov : (W / H_ < 1 ? 58 : 50); camera.updateProjectionMatrix();
   if (composer) { grade.uniforms.time.value = (time * 7) % 10; composer.render(); } else { renderer.setViewport(0, 0, W, H_); renderer.render(scene, camera); }
+  if (shotReq) { shotReq = 0; try { const a = document.createElement('a'); a.download = 'smart-factory-twin-' + mode + '-t' + Math.round(t) + '.png'; a.href = renderer.domElement.toDataURL('image/png'); a.click(); } catch (e) {} }
   requestAnimationFrame(render);
 }
 

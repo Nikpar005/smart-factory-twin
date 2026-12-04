@@ -446,20 +446,43 @@ function buildMachine(name, i) {
 // ---------- άνθρωποι ----------
 const skinM = new THREE.MeshStandardMaterial({color:0xd9a98b, roughness:0.7}), pantsM = new THREE.MeshStandardMaterial({color:0x29323f, roughness:0.85}), bootM = new THREE.MeshStandardMaterial({color:0x14181f, roughness:0.6});
 const refM = new THREE.MeshStandardMaterial({color:0xe8eef5, roughness:0.35, metalness:0.2, emissive:0xdfe8f5, emissiveIntensity:0.25});
+const SKINS = [0xe8b896, 0xd9a98b, 0xc68642, 0x8d5524, 0xf1c9a5, 0xb07a52], HAIRS = [0x1b1210, 0x3b2a1a, 0x6b4a2b, 0x8a8a8a, 0x0e0e0e], SHIRTS = [0x334155, 0x475569, 0x1e3a5f, 0x3f3f46, 0x6b7280], _wm = {}, WG = {}, ALLW = [];
+const wmat = (c, r) => _wm[c + "_" + r] || (_wm[c + "_" + r] = new THREE.MeshStandardMaterial({color:c, roughness:r}));
+const wgeo = (k, f) => WG[k] || (WG[k] = f());
+const rndOf = (arr) => arr[Math.floor(Math.random() * arr.length)];
 function makeWorker(vest, helm, x, z) {
   const g = new THREE.Group(), rot = new THREE.Group(); g.add(rot);
-  const vm = new THREE.MeshStandardMaterial({color:vest, roughness:0.6, emissive:vest, emissiveIntensity:0.1}), hm = new THREE.MeshStandardMaterial({color:helm, roughness:0.4, metalness:0.1});
-  const part = (geo, mat, px, py, pz, par) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = true; (par || rot).add(m); return m; };
-  part(new THREE.BoxGeometry(0.4, 0.58, 0.24), vm, 0, 1.17, 0); part(new THREE.BoxGeometry(0.42, 0.05, 0.25), refM, 0, 1.08, 0); part(new THREE.BoxGeometry(0.42, 0.05, 0.25), refM, 0, 1.28, 0);
-  const head = new THREE.Group(); head.position.set(0, 1.58, 0); rot.add(head);
-  part(new THREE.SphereGeometry(0.12, 14, 12), skinM, 0, 0, 0, head);
-  part(new THREE.SphereGeometry(0.14, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hm, 0, 0.03, 0, head); part(new THREE.BoxGeometry(0.3, 0.02, 0.18), hm, 0, 0.02, 0.1, head);
-  const mk = (sx, y, len, w, mat, boot) => { const pv = new THREE.Group(); pv.position.set(sx, y, 0); rot.add(pv); part(new THREE.BoxGeometry(w, len, w + 0.02), mat, 0, -len / 2, 0, pv); if (boot) part(new THREE.BoxGeometry(w + 0.01, 0.08, w + 0.1), bootM, 0, -len + 0.03, 0.03, pv); else part(new THREE.SphereGeometry(0.06, 8, 8), skinM, 0, -len - 0.03, 0, pv); return pv; };
-  const legL = mk(-0.1, 0.86, 0.82, 0.15, pantsM, true), legR = mk(0.1, 0.86, 0.82, 0.15, pantsM, true), armL = mk(-0.27, 1.42, 0.55, 0.1, vm, false), armR = mk(0.27, 1.42, 0.55, 0.1, vm, false);
+  const skin = wmat(rndOf(SKINS), 0.65), shirt = wmat(rndOf(SHIRTS), 0.85), hair = wmat(rndOf(HAIRS), 0.8), glove = wmat(0xf59e0b, 0.7);
+  const vm = new THREE.MeshStandardMaterial({color:vest, roughness:0.6, emissive:vest, emissiveIntensity:0.1}), hm = new THREE.MeshStandardMaterial({color:helm, roughness:0.35, metalness:0.1});
+  const part = (geo, mat, px, py, pz, par, sh) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = sh !== false; (par || rot).add(m); return m; };
+  const cy = (k, r1, r2, h, seg) => wgeo(k, () => new THREE.CylinderGeometry(r1, r2, h, seg || 10)), sp = (k, r, w, h) => wgeo(k, () => new THREE.SphereGeometry(r, w || 10, h || 8));
+  // κορμός, γιλέκο, ζώνη
+  part(cy("tor", 0.2, 0.165, 0.62, 14), shirt, 0, 1.15, 0).scale.z = 0.62;
+  part(cy("vest", 0.213, 0.178, 0.5, 14), vm, 0, 1.18, 0).scale.z = 0.66;
+  [1.1, 1.27].forEach((y) => { part(cy("ref" + y, 0.216 - (y - 1.1) * 0.1, 0.208 - (y - 1.1) * 0.1, 0.045, 14), refM, 0, y, 0).scale.z = 0.67; });
+  part(cy("belt", 0.172, 0.172, 0.05, 12), darkM, 0, 0.88, 0).scale.z = 0.62; part(wgeo("pouch", () => new THREE.BoxGeometry(0.09, 0.12, 0.06)), wmat(0x3a2f26, 0.8), 0.19, 0.84, 0.02);
+  [-1, 1].forEach((sx) => part(sp("sh", 0.075), shirt, sx * 0.25, 1.42, 0));
+  part(cy("neck", 0.05, 0.055, 0.1, 8), skin, 0, 1.5, 0);
+  // κεφάλι
+  const head = new THREE.Group(); head.position.set(0, 1.6, 0); rot.add(head);
+  part(sp("head", 0.108, 14, 12), skin, 0, 0, 0, head).scale.set(1, 1.15, 1.06);
+  part(wgeo("nose", () => new THREE.ConeGeometry(0.02, 0.045, 6)), skin, 0, -0.012, 0.118, head).rotation.x = Math.PI / 2;
+  [-1, 1].forEach((sx) => { part(sp("ear", 0.026, 8, 6), skin, sx * 0.108, -0.005, 0, head).scale.set(0.6, 1, 0.9); part(sp("eye", 0.013, 6, 5), darkM, sx * 0.042, 0.025, 0.098, head); part(wgeo("brow", () => new THREE.BoxGeometry(0.05, 0.01, 0.01)), hair, sx * 0.042, 0.05, 0.1, head, false); });
+  part(sp("hair", 0.112, 12, 8), hair, 0, -0.025, -0.03, head).scale.set(1, 1.05, 1);
+  if (Math.random() < 0.55) part(wgeo("gls", () => new THREE.BoxGeometry(0.19, 0.045, 0.02)), new THREE.MeshStandardMaterial({color:0x99d6ff, transparent:true, opacity:0.45, roughness:0.1}), 0, 0.026, 0.108, head, false);
+  const hel = part(wgeo("hel", () => new THREE.SphereGeometry(0.135, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52)), hm, 0, 0.035, 0, head); hel.scale.set(1, 1, 1.06);
+  part(wgeo("hbr", () => new THREE.BoxGeometry(0.24, 0.016, 0.1)), hm, 0, 0.04, 0.12, head); part(wgeo("hri", () => new THREE.BoxGeometry(0.03, 0.025, 0.24)), hm, 0, 0.165, 0, head);
+  // χέρια (ώμος > αγκώνας > γάντι)
+  const arm = (sx) => { const pv = new THREE.Group(); pv.position.set(sx * 0.28, 1.42, 0); rot.add(pv); part(cy("ua", 0.047, 0.04, 0.3, 8), shirt, 0, -0.15, 0, pv); const el = new THREE.Group(); el.position.y = -0.3; pv.add(el); part(cy("fa", 0.04, 0.034, 0.27, 8), shirt, 0, -0.135, 0, el); part(sp("hand", 0.048, 8, 6), glove, 0, -0.29, 0, el); pv.userData.el = el; return pv; };
+  const leg = (sx) => { const pv = new THREE.Group(); pv.position.set(sx * 0.1, 0.86, 0); rot.add(pv); part(cy("th", 0.082, 0.064, 0.42, 9), pantsM, 0, -0.21, 0, pv); const kn = new THREE.Group(); kn.position.y = -0.42; pv.add(kn); part(cy("sn", 0.062, 0.05, 0.4, 9), pantsM, 0, -0.2, 0, kn); part(wgeo("boot", () => new THREE.BoxGeometry(0.13, 0.1, 0.27)), bootM, 0, -0.38, 0.05, kn); part(wgeo("sole", () => new THREE.BoxGeometry(0.135, 0.03, 0.285)), darkM, 0, -0.43, 0.05, kn, false); pv.userData.kn = kn; return pv; };
+  const legL = leg(-1), legR = leg(1), armL = arm(-1), armR = arm(1);
   const wr = new THREE.Group(); wr.add(box(0.04, 0.3, 0.04, metalL, 0, -0.72, 0.05), box(0.13, 0.06, 0.05, metalL, 0, -0.89, 0.05)); wr.visible = false; armR.add(wr);
   const spark = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:0x7fe9ff, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false})); spark.scale.set(0.45, 0.45, 1); spark.position.set(0, -0.92, 0.12); spark.visible = false; armR.add(spark);
-  g.position.set(x, 0, z); return {g, rot, head, legL, legR, armL, armR, wr, spark, phase:Math.random() * 6, x, z, yaw:0};
+  rot.scale.set(0.93 + Math.random() * 0.17, 0.95 + Math.random() * 0.1, 0.93 + Math.random() * 0.17);
+  g.position.set(x, 0, z); const o = {g, rot, head, legL, legR, armL, armR, wr, spark, phase:Math.random() * 6, x, z, yaw:0}; ALLW.push(o); return o;
 }
+function poseLimbs(k) { const kn = (h) => h < 0 ? -h * 0.9 : h * 0.55, el = (a) => -0.15 + Math.min(0, a) * 0.55;
+  k.legL.userData.kn.rotation.x = kn(k.legL.rotation.x); k.legR.userData.kn.rotation.x = kn(k.legR.rotation.x); k.armL.userData.el.rotation.x = el(k.armL.rotation.x); k.armR.userData.el.rotation.x = el(k.armR.rotation.x); }
 function makeWorkers(grp) {
   const list = [
     {wk:makeWorker(0xf59e0b, 0xf8fafc, -9, 3.6), type:"patrol", z:3.6, dir:-1, sp:1.05},
@@ -1823,6 +1846,7 @@ function render() {
   if (CLOCK.cv) { const hh = Math.floor(t), key = hh + lang; if (key !== CLOCK.key) { CLOCK.key = key; const g = CLOCK.cv.getContext("2d"), sh = ["A", "B", lang === "el" ? "Γ" : "C"][Math.floor((hh % 24) / 8)], hr = hh % 24;
       g.fillStyle = "#0a1220"; g.fillRect(0, 0, 512, 192); g.strokeStyle = "#2B4C86"; g.lineWidth = 6; g.strokeRect(3, 3, 506, 186); g.textAlign = "center"; g.fillStyle = "#7fe9ff"; g.font = "700 84px 'IBM Plex Mono', monospace"; g.fillText(String(hr).padStart(2, "0") + ":00", 256, 92);
       g.fillStyle = "#9CC1FF"; g.font = "600 34px Inter, sans-serif"; g.fillText((lang === "el" ? "ΩΡΑ " : "HOUR ") + hh + " · " + (lang === "el" ? "ΒΑΡΔΙΑ " : "SHIFT ") + sh, 256, 152); CLOCK.tex.needsUpdate = true; } }
+  ALLW.forEach(poseLimbs);
   STEAM.puffs.forEach((sp) => { const u = ((time * 0.35 + sp.userData.ph) % 1.6) / 1.6; sp.position.set(sp.userData.x + Math.sin(sp.userData.ph * 7 + u * 3) * 0.4, sp.userData.y - u * 1.6, sp.userData.z + 0.2 + u * 0.3); sp.scale.setScalar(0.5 + u * 1.6); sp.material.opacity = 0.2 * Math.sin(Math.PI * u); });
   if (STEAM.sit) { const Z = STEAM.sit, g = Math.pow(Math.max(0, Math.sin(time * 0.75)), 10), n = time;
     Z.torso.rotation.x = 0.38 + Math.sin(n * 0.8) * 0.03 - g * 0.15; Z.head.rotation.x = 0.62 + Math.sin(n * 1.3) * 0.05 - g * 0.7; Z.head.rotation.y = Math.sin(n * 0.37) * 0.12 + g * Math.sin(n * 0.2) * 0.5;

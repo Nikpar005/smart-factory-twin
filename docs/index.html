@@ -719,7 +719,7 @@ function updateEnv(w, dt, time) {
   { const k = E.pk, a = Math.sin(time * 3.1 * (go ? 1 : 0)); k.g.position.set(k.x, 0, k.z); k.rot.rotation.y = k.yaw; k.armL.rotation.x = -0.9 + a * 0.45; k.armR.rotation.x = -0.9 - a * 0.45; k.head.rotation.x = 0.35; }
 }
 // ---------- η αίθουσα: τοίχοι, ράφια, κολώνες ----------
-const STEAM = {puffs:[], eng:null};
+const STEAM = {puffs:[], eng:null}, CLOCK = {cv:null, tex:null, key:""};
 (function buildHall() {
   const hall = new THREE.Group(); scene.add(hall);
   const wallM = new THREE.MeshStandardMaterial({color:0x2a4268, roughness:0.85, metalness:0.1}), band = new THREE.MeshStandardMaterial({color:0xff8a2b, roughness:0.6, emissive:0x502200, emissiveIntensity:0.3});
@@ -728,6 +728,7 @@ const STEAM = {puffs:[], eng:null};
   hall.add(box(64, 0.35, 0.1, band, 0, 1.2, -17.95), box(64, 0.12, 0.1, blueM, 0, 3.2, -17.95));
   for (let k = -5; k <= 5; k++) { const win = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.7), new THREE.MeshBasicMaterial({color:new THREE.Color(0x9cc8ff).multiplyScalar(1.15)})); win.position.set(k * 5.6, 7.3, -17.9); hall.add(win); }
   const sign = signSprite("SMART FACTORY TWIN", "#3B82F6", 10, 1.3); sign.position.set(0, 9.4, -17.5); hall.add(sign);
+  { const cv = document.createElement("canvas"); cv.width = 512; cv.height = 192; CLOCK.cv = cv; CLOCK.tex = new THREE.CanvasTexture(cv); CLOCK.tex.anisotropy = 8; const cm = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.575), new THREE.MeshBasicMaterial({map:CLOCK.tex, toneMapped:false})); cm.position.set(12, 6.6, -17.85); hall.add(cm, box(4.4, 1.75, 0.08, darkM, 12, 6.6, -17.9)); }
   [-19, -13, 13, 19].forEach((x) => { hall.add(box(0.6, 9.5, 0.6, blueM, x, 4.75, -10), box(0.62, 0.9, 0.62, yellowM, x, 0.45, -10)); });
   // ράφια με κουτιά
   const rackBoxes = []; const rackM = new THREE.MeshStandardMaterial({color:0x2d6df0, metalness:0.4, roughness:0.5});
@@ -768,6 +769,79 @@ const STEAM = {puffs:[], eng:null};
   { const m4 = new THREE.Matrix4(), p3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(); rackBoxes.forEach((b, i) => { m4.compose(p3.set(b[0], b[1], b[2]), q4, s3.set(b[3], b[4], b[5])); rb.setMatrixAt(i, m4); }); } hall.add(rb);
 })();
 
+
+// ---------- ζωή στο εργοστάσιο: ρουτίνες ανθρώπων, drone, ρομπότ καθαρισμού, σπίθες, ατμός ----------
+function makeLife(grp) {
+  const L = {crowd:[], puffs:[], sp:null, wf:null};
+  const glowSp = (col, sz) => { const q = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:col, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false})); q.scale.set(sz, sz, 1); return q; };
+  // καφετιέρα και παγκάκι
+  const cof = new THREE.Group(); cof.position.set(22.5, 0, 6); cof.add(box(0.9, 1.7, 0.7, darkM, 0, 0.85, 0), box(0.5, 0.35, 0.04, new THREE.MeshBasicMaterial({color:new THREE.Color(0x22d3ee).multiplyScalar(1.5)}), 0, 1.35, 0.36), box(0.3, 0.05, 0.3, metalL, 0, 0.75, 0.3), box(0.08, 0.2, 0.08, orangeM, 0, 1.0, 0.36)); grp.add(cof);
+  const ben = new THREE.Group(); ben.position.set(-22.5, 0, 6.5); ben.add(box(2.2, 0.1, 0.6, orangeM, 0, 0.5, 0), box(0.1, 0.5, 0.5, metal, -0.9, 0.25, 0), box(0.1, 0.5, 0.5, metal, 0.9, 0.25, 0), box(1.2, 0.08, 0.8, whiteM, 0, 0.8, 1.3), box(0.08, 0.8, 0.08, metal, 0, 0.4, 1.3)); grp.add(ben);
+  const wk = (vest, helm, x, z, sp, route) => { const k = makeWorker(vest, helm, x, z); grp.add(k.g);
+    k.cup = cyl(0.04, 0.032, 0.1, whiteM, 0, -0.56, 0.1, 10); k.cup.visible = false; k.armR.add(k.cup);
+    k.tab = box(0.2, 0.28, 0.02, darkM, 0, -0.52, 0.12); k.tab.add(box(0.17, 0.24, 0.005, new THREE.MeshBasicMaterial({color:new THREE.Color(0x4fb3ff).multiplyScalar(1.4)}), 0, 0, 0.013)); k.tab.visible = false; k.armL.add(k.tab);
+    L.crowd.push({k, sp, route, i:0, st:"walk", t:0}); };
+  const PI = Math.PI;
+  wk(0xf97316, 0xffffff, 0.8, 5, 1.0, [{x:0.8, z:3.3, face:PI, wait:3, act:"tablet"}, {x:21.4, z:5.4, face:-PI / 2 + PI, wait:7, act:"coffee"}, {x:8, z:4.6, face:PI, wait:2, act:"look"}]);
+  wk(0x16a34a, 0xfacc15, -8.6, 4.4, 0.9, [{x:-8.6, z:4.4, face:PI / 2, wait:14, act:"chat"}, {x:3.6, z:5.2, face:PI / 2, wait:12, act:"chat"}, {x:-20.6, z:5.6, face:PI / 2, wait:9, act:"coffee"}]);
+  wk(0xe11d48, 0xffffff, -7.6, 4.4, 0.9, [{x:-7.6, z:4.4, face:-PI / 2, wait:14, act:"chat"}, {x:4.6, z:5.2, face:-PI / 2, wait:12, act:"chat"}, {x:-21.6, z:5.0, face:-PI / 2, wait:9, act:"coffee"}]);
+  wk(0x0ea5e9, 0xffffff, -6.3, 3.0, 0.95, XS.map((x) => ({x:x - 0.4, z:3.05, face:PI, wait:5.5, act:"tablet"})));
+  wk(0xfacc15, 0x1f2937, -14, 5.4, 0.7, [-14, -6, 2, 10, 15].map((x) => ({x, z:5.4, face:PI, wait:2.2, act:"look"})));
+  L.crowd.forEach((c, i) => { c.k.phase = i * 1.7; });
+  // drone επιθεώρησης
+  { const g = new THREE.Group(); g.add(box(0.5, 0.12, 0.5, darkM, 0, 0, 0), box(0.2, 0.08, 0.2, orangeM, 0, 0.09, 0), box(0.14, 0.14, 0.14, new THREE.MeshBasicMaterial({color:0x22d3ee}), 0, -0.1, 0.12));
+    const rot = []; [[-0.32, -0.32], [0.32, -0.32], [-0.32, 0.32], [0.32, 0.32]].forEach(([x, z]) => { g.add(box(0.36, 0.03, 0.03, metal, x / 2, 0.02, z / 2).rotateY(Math.atan2(z, x) * -1)); const r = cyl(0.17, 0.17, 0.012, new THREE.MeshBasicMaterial({color:0xcfe3ff, transparent:true, opacity:0.45}), x, 0.08, z, 20); g.add(r); rot.push(r); });
+    const led = glowSp(0xff3b3b, 0.35); led.position.set(0, 0.12, -0.26); g.add(led);
+    const cg = new THREE.ConeGeometry(0.9, 3.4, 24, 1, true); cg.translate(0, -1.7, 0); const cone = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({color:0x7fe9ff, transparent:true, opacity:0.07, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide})); g.add(cone);
+    g.position.set(0, 4.6, 2); g.traverse((o) => { if (o.isMesh && o !== cone) o.castShadow = false; }); grp.add(g); L.dr = {g, rot, led, cone, x:0, y:4.6, z:2, vx:0, vz:0, tgt:-1}; }
+  // ρομπότ καθαρισμού
+  { const g = new THREE.Group(); g.add(cyl(0.42, 0.42, 0.14, darkM, 0, 0.1, 0, 28), cyl(0.36, 0.36, 0.02, whiteM, 0, 0.18, 0, 28), cyl(0.1, 0.1, 0.03, new THREE.MeshBasicMaterial({color:0x22c55e}), 0.2, 0.2, 0, 12));
+    const br = box(0.5, 0.02, 0.04, orangeM, 0.45, 0.03, 0); g.add(br); g.position.set(-10, 0, 7); grp.add(g); L.cl = {g, br, x:-10, z:7, tx:-4, tz:7.2, yaw:0, tw:0}; }
+  // σπίθες (Κοπή) και λάμψη συγκόλλησης (Συναρμολόγηση)
+  { const N = 36, pos = new Float32Array(N * 3), vel = []; for (let k = 0; k < N; k++) vel.push([0, 0, 0, Math.random()]);
+    const gg = new THREE.BufferGeometry(); gg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const pt = new THREE.Points(gg, new THREE.PointsMaterial({map:GLOW, color:0xffa040, size:0.16, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false})); pt.frustumCulled = false; grp.add(pt); L.sp = {pt, pos, vel, N}; }
+  L.wf = glowSp(0xbfe9ff, 0.8); L.wf.position.set(XS[1] + 0.25, 1.45, 0.55); grp.add(L.wf);
+  // ατμός από εξαερισμούς
+  [[XS[0] + 0.9, 3.0, -0.9], [XS[3] + 0.9, 3.0, -0.9], [XS[2] - 0.9, 3.0, -0.9]].forEach(([x, y, z], k) => { for (let q = 0; q < 3; q++) { const sp = glowSp(0xe8f0ff, 0.5); sp.material.opacity = 0; sp.userData = {x, y, z, ph:k * 1.1 + q * 0.55}; grp.add(sp); L.puffs.push(sp); } });
+  return L;
+}
+function updateLife(w, dt, time, tt) {
+  const L = w.life, go = playing ? speedMul : 0, d = dt * go;
+  const down = w.machines.map((m, i) => DOWN(lv(w, i, tt)[1])), runs = w.machines.map((m, i) => !DOWN(lv(w, i, tt)[1]));
+  L.crowd.forEach((c) => { const k = c.k, st = c.route[c.i]; let mv = false;
+    if (c.st === "walk") { const dx = st.x - k.x, dz = st.z - k.z, dist = Math.hypot(dx, dz), step = c.sp * d;
+      if (dist > 0.05) { if (go > 0) { mv = true; const f = Math.min(1, step / dist); k.x += dx * f; k.z += dz * f; k.yaw += angd(k.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 7); k.phase += dt * c.sp * go * 5.2; } } else { c.st = "wait"; c.t = st.wait; } }
+    else { c.t -= d; k.yaw += angd(k.yaw, st.face) * Math.min(1, dt * 5); if (c.t <= 0) { c.st = "walk"; c.i = (c.i + 1) % c.route.length; k.cup.visible = false; k.tab.visible = false; } }
+    const sw = mv ? Math.sin(k.phase) * 0.55 : 0; k.legL.rotation.x = sw; k.legR.rotation.x = -sw; k.armL.rotation.x = -sw * 0.8; k.armR.rotation.x = sw * 0.8; k.head.rotation.x = 0; k.head.rotation.y = 0;
+    k.rot.position.y = mv ? Math.abs(Math.sin(k.phase)) * 0.035 : Math.sin(time * 1.6 + k.phase) * 0.004;
+    if (c.st === "wait") { const a = st.act, ph = time + k.phase;
+      if (a === "coffee") { k.cup.visible = true; k.armR.rotation.x = -1.2 - 0.6 * Math.max(0, Math.sin(ph * 0.8)); k.armL.rotation.x = -0.2; k.head.rotation.x = -0.1 * Math.max(0, Math.sin(ph * 0.8)); }
+      else if (a === "chat") { k.armR.rotation.x = -0.7 + Math.sin(ph * 3.1) * 0.45; k.armL.rotation.x = -0.4 + Math.sin(ph * 2.3 + 1) * 0.3; k.head.rotation.x = Math.sin(ph * 1.7) * 0.1; k.head.rotation.y = Math.sin(ph * 0.9) * 0.2; }
+      else if (a === "tablet") { k.tab.visible = true; k.armL.rotation.x = -1.15; k.armR.rotation.x = -0.8 + Math.sin(ph * 2.2) * 0.12; k.head.rotation.x = 0.4; }
+      else if (a === "look") { k.armR.rotation.x = -0.15; k.armL.rotation.x = -0.15; k.head.rotation.y = Math.sin(ph * 0.7) * 0.8; } }
+    k.g.position.set(k.x, 0, k.z); k.rot.rotation.y = k.yaw; });
+  // drone: ακολουθεί περιπολία ή πετάει πάνω από μηχάνημα με βλάβη
+  { const D_ = L.dr; let gx = 9 * Math.sin(time * 0.12), gz = 1.5 + 2.2 * Math.cos(time * 0.2), gy = 4.6 + 0.25 * Math.sin(time * 1.3), warn = false;
+    const bi = down.indexOf(true); if (bi >= 0) { gx = XS[bi] + 1.2 * Math.cos(time * 0.9); gz = 1.2 + 1.2 * Math.sin(time * 0.9); gy = 3.7 + 0.15 * Math.sin(time * 1.6); warn = true; }
+    const kk = 1 - Math.exp(-dt * 1.2 * (go ? 1 : 0.2)), ox = D_.x, oz = D_.z; D_.x += (gx - D_.x) * kk; D_.z += (gz - D_.z) * kk; D_.y += (gy - D_.y) * kk; D_.vx = (D_.x - ox) / Math.max(dt, 1e-3); D_.vz = (D_.z - oz) / Math.max(dt, 1e-3);
+    D_.g.position.set(D_.x, D_.y, D_.z); D_.g.rotation.z = -Math.max(-0.35, Math.min(0.35, D_.vx * 0.08)); D_.g.rotation.x = Math.max(-0.35, Math.min(0.35, D_.vz * 0.08));
+    D_.rot.forEach((r, i) => { r.rotation.y = time * 60 * (i % 2 ? 1 : -1); r.material.opacity = 0.35 + 0.1 * Math.sin(time * 90 + i); });
+    D_.led.material.color.setHex(warn ? 0xff8a2b : 0x22c55e); D_.led.material.opacity = 0.4 + 0.6 * (Math.sin(time * (warn ? 12 : 4)) > 0 ? 1 : 0.1); D_.cone.material.color.setHex(warn ? 0xff9a3c : 0x7fe9ff); D_.cone.material.opacity = warn ? 0.12 : 0.06; }
+  // ρομπότ καθαρισμού
+  { const C_ = L.cl; if (go > 0) { const dx = C_.tx - C_.x, dz = C_.tz - C_.z, dist = Math.hypot(dx, dz); if (dist < 0.15) { C_.tx = -14 + Math.random() * 28; C_.tz = 5.6 + Math.random() * 2.6; } else { const f = Math.min(1, 0.75 * d / dist); C_.x += dx * f; C_.z += dz * f; C_.yaw += angd(C_.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 3); } }
+    C_.g.position.set(C_.x, 0, C_.z); C_.g.rotation.y = C_.yaw; C_.br.rotation.y = time * 14; }
+  // σπίθες στην Κοπή
+  { const Sx = L.sp, on = runs[0] && go > 0 && lv(w, 0, tt)[1] !== "fail"; Sx.pt.visible = on || Sx.vel.some((v) => v[3] < 1); const a = Sx.pos;
+    for (let k = 0; k < Sx.N; k++) { const v = Sx.vel[k]; v[3] += dt * 2.2; if (v[3] >= 1) { if (on) { v[3] = 0; v[0] = (Math.random() - 0.3) * 1.4; v[1] = Math.random() * 1.2 + 0.3; v[2] = Math.random() * 1.8 + 0.4; a[k * 3] = XS[0] - 0.05; a[k * 3 + 1] = 1.25; a[k * 3 + 2] = 0.6; } else { a[k * 3 + 1] = -9; continue; } }
+      a[k * 3] += v[0] * dt; v[1] -= 4.5 * dt; a[k * 3 + 1] = Math.max(0.02, a[k * 3 + 1] + v[1] * dt); a[k * 3 + 2] += v[2] * dt * 0.7; }
+    Sx.pt.geometry.attributes.position.needsUpdate = true; }
+  // λάμψη συγκόλλησης στη Συναρμολόγηση
+  { const on = runs[1] && go > 0 && lv(w, 1, tt)[1] !== "fail"; const f = on && (Math.sin(time * 3.1) > -0.2) ? Math.random() : 0; L.wf.material.opacity = f * 0.9; L.wf.scale.setScalar(0.4 + f * 0.7); }
+  // ατμός
+  L.puffs.forEach((sp) => { const u = ((time * 0.4 + sp.userData.ph) % 1.7) / 1.7, mi = sp.userData.x < XS[1] ? 0 : sp.userData.x > XS[2] ? 3 : 2, ok = runs[mi]; sp.position.set(sp.userData.x + Math.sin(sp.userData.ph * 5 + u * 3) * 0.15, sp.userData.y + u * 1.4, sp.userData.z); sp.scale.setScalar(0.3 + u * 1.2); sp.material.opacity = ok ? 0.22 * Math.sin(Math.PI * u) : 0; });
+}
+
 function buildWorld(key, z) {
   const grp = new THREE.Group(); grp.position.z = z; scene.add(grp);
   const belt = new THREE.Mesh(new THREE.BoxGeometry(22, 0.16, 1.3), new THREE.MeshStandardMaterial({map:stripeTex(), roughness:0.6, metalness:0.3}));
@@ -794,8 +868,8 @@ function buildWorld(key, z) {
   const title = label(6.6, 0.95); title.position.set(-9.2, 5.9, 0); grp.add(title);
   const flow = []; for (let k = 0; k < 14; k++) flow.push({x:-10 + k*1.4});
   EXTRAS.forEach((e) => { const o = e.gltf.scene.clone(true); o.scale.setScalar(e.scale || 1); o.position.set(...(e.pos || [0, 0, 0])); o.rotation.y = e.rot || 0; o.traverse((q) => { if (q.isMesh) q.castShadow = true; }); grp.add(o); });
-  const workers = makeWorkers(grp), agv = makeAGV(grp), scada = makeScada(grp), hub = makeHub(grp), env = makeEnv(grp);
-  return {key, z, grp, rig, cones, workers, agv, scada, hub, env, belt, machines, inst, flow, title, data: D.worlds[key]};
+  const workers = makeWorkers(grp), agv = makeAGV(grp), scada = makeScada(grp), hub = makeHub(grp), env = makeEnv(grp), life = makeLife(grp);
+  return {key, z, grp, rig, cones, workers, agv, scada, hub, env, life, belt, machines, inst, flow, title, data: D.worlds[key]};
 }
 
 let worlds = [], mode = "A", t = 185, playing = true, speedMul = 1, tour = false, vr = false;
@@ -884,7 +958,8 @@ function updateWorld(w, dt, time) {
     m.beacon.material.color.setHex(col); m.beacon.material.emissive.setHex(col); m.glow.material.color.setHex(col); m.light.color.setHex(col);
     const pulse = level === "alarm" || level === "fail" ? 0.6 + 0.4 * Math.sin(time * 9) : 1;
     m.beacon.material.emissiveIntensity = 0.5 + 1.2 * pulse; m.glow.material.opacity = 0.5 + 0.5 * pulse; m.light.intensity = 0.7 + 1.3 * pulse * (level === "ok" ? 0.4 : 1);
-    if (level === "fail" && m.pl !== "fail") { m.boom = 1; if (w === worlds[0] || worlds.length === 1) padRumble(0.6, 1.0, 700); } else if (level === "alarm" && m.pl !== "alarm" && w === worlds[0]) padRumble(0.5, 0.2, 350); m.pl = level;
+    if (level === "fail" && m.pl !== "fail") { m.boom = 1; if (w === worlds[0] || worlds.length === 1) padRumble(0.6, 1.0, 700); } else if (level === "alarm" && m.pl !== "alarm" && w === worlds[0]) padRumble(0.5, 0.2, 350);
+    if (m.pl !== level && m.pl !== "" && w === worlds[0] && (level === "warn" || level === "alarm" || level === "fail" || level === "maint")) announce(level, T_().names[m.name] || m.name); m.pl = level;
     if (m.boom > 0) { m.boom = Math.max(0, m.boom - dt * 1.1 * (playing ? 1 : 0)); m.bm.visible = true; m.bm.scale.setScalar(0.4 + (1 - m.boom) * 4.2); m.bm.material.opacity = 0.55 * m.boom; m.light.intensity += 9 * m.boom * m.boom; shakeV = Math.max(shakeV, m.boom * m.boom); } else m.bm.visible = false;
     m.strip.emissive.setHex(col); m.strip.emissiveIntensity = (level === "fail" || level === "alarm") ? 0.8 + 1.4 * pulse : 1.5;
     m.sweep.visible = level === "fail" || level === "alarm"; if (m.sweep.visible) { m.sweep.rotation.y += dt * 4.5; m.sweep.children[0].material.color.setHex(col); }
@@ -944,7 +1019,7 @@ function updateWorld(w, dt, time) {
   });
   w.inst.instanceMatrix.needsUpdate = true; w.inst.instanceColor.needsUpdate = true;
   w.belt.material.map.offset.x -= dt * 0.04 * (playing ? 1 : 0) * speedMul * (anyDown.some(Boolean) ? 0.5 : 1);
-  updateWorkers(w, dt, time, tt); updateAGV(w.agv, dt, time); updateHub(w, dt, time, tt); updateEnv(w, dt, time);
+  updateWorkers(w, dt, time, tt); updateAGV(w.agv, dt, time); updateHub(w, dt, time, tt); updateEnv(w, dt, time); updateLife(w, dt, time, tt);
   w.scada.acc += dt; if (w.scada.acc > 0.4) { w.scada.acc = 0; drawScada(w); }
 }
 
@@ -1540,13 +1615,25 @@ function audioSources() {
     [w.env.F1, w.env.F2].forEach((f) => { const p = panner(), bp = osc("square", 1000, p), en = osc("sawtooth", 62, p, 220);
       AU.srcs.push({dispose() { [bp.o, en.o].forEach((o) => { try { o.stop(); } catch (e) {} }); p.disconnect(); },
         update(time, now) { pos(p, f.x, 1, w.z + f.z); const b = f.busy && playing; bp.g.gain.setTargetAtTime(b && time % 0.9 < 0.45 ? 0.04 : 0, now, 0.01); en.g.gain.setTargetAtTime(b ? 0.05 : 0.008, now, 0.1); } }); });
-    [[w.env.tin, w.env.I], [w.env.tout, w.env.O]].forEach(([tk, S_]) => { const p = panner(), rb = osc("sawtooth", 38, p, 150), ns = nz("lowpass", 260, p);
-      AU.srcs.push({dispose() { try { rb.o.stop(); } catch (e) {} ns.b.disconnect(); p.disconnect(); },
-        update(time, now) { pos(p, tk.g.position.x + (tk.g.scale.x < 0 ? 3.2 : -3.2), 1.5, w.z); const mv = (S_.st === "arrive" || S_.st === "leave") && playing, dk = (S_.st === "unload" || S_.st === "load") && playing; rb.g.gain.setTargetAtTime(mv ? 0.16 : dk ? 0.03 : 0, now, 0.2); ns.g.gain.setTargetAtTime(mv ? 0.12 : 0, now, 0.2); } }); });
+    [[w.env.tin, w.env.I], [w.env.tout, w.env.O]].forEach(([tk, S_]) => { const p = panner(), rb = osc("sawtooth", 38, p, 150), ns = nz("lowpass", 260, p), ab = nz("highpass", 2500, p); let pst = "", bur = 0;
+      AU.srcs.push({dispose() { try { rb.o.stop(); } catch (e) {} ns.b.disconnect(); ab.b.disconnect(); p.disconnect(); },
+        update(time, now) { pos(p, tk.g.position.x + (tk.g.scale.x < 0 ? 3.2 : -3.2), 1.5, w.z); const mv = (S_.st === "arrive" || S_.st === "leave") && playing, dk = (S_.st === "unload" || S_.st === "load") && playing; if (S_.st !== pst) { if ((S_.st === "unload" || S_.st === "load") && pst === "arrive") bur = 1; pst = S_.st; } bur = Math.max(0, bur - 0.016 * 0.9);
+          rb.g.gain.setTargetAtTime(mv ? 0.16 : dk ? 0.03 : 0, now, 0.2); ns.g.gain.setTargetAtTime(mv ? 0.12 : 0, now, 0.2); ab.g.gain.setTargetAtTime(bur > 0.3 ? 0.35 * bur : 0, now, 0.05); } }); });
+    { const L_ = w.life, p = panner(), dr = osc("sawtooth", 170, p, 700), dn = nz("bandpass", 1400, p), p2 = panner(), cl = nz("lowpass", 420, p2);
+      AU.srcs.push({dispose() { try { dr.o.stop(); } catch (e) {} dn.b.disconnect(); cl.b.disconnect(); p.disconnect(); p2.disconnect(); },
+        update(time, now) { pos(p, L_.dr.g.position.x, L_.dr.g.position.y, w.z + L_.dr.g.position.z); dr.g.gain.setTargetAtTime(playing ? 0.05 : 0.01, now, 0.2); dr.o.frequency.setTargetAtTime(165 + Math.hypot(L_.dr.vx, L_.dr.vz) * 6, now, 0.2); dn.g.gain.setTargetAtTime(playing ? 0.012 : 0, now, 0.2);
+          pos(p2, L_.cl.g.position.x, 0.3, w.z + L_.cl.g.position.z); cl.g.gain.setTargetAtTime(playing ? 0.05 : 0, now, 0.3); } }); }
   });
 }
 let shotReq = 0;
 document.getElementById('shot').onclick = () => { shotReq = 1; };
+let paT = 0;
+function announce(kind, name) {
+  if (!AU.on || vr || !window.speechSynthesis || performance.now() - paT < 6000) return; paT = performance.now();
+  const el = lang === "el", msg = { warn: el ? `Προειδοποίηση. ${name}. Εκτιμάται αυξημένη φθορά.` : `Warning. ${name}. Increased wear detected.`, alarm: el ? `Συναγερμός. ${name}. Απαιτείται συντήρηση.` : `Alarm. ${name}. Maintenance required.`, fail: el ? `Βλάβη. ${name}. Διακοπή παραγωγής.` : `Failure. ${name}. Production stopped.`, maint: el ? `Ξεκίνησε συντήρηση. ${name}.` : `Maintenance started. ${name}.` }[kind]; if (!msg) return;
+  try { const c = AU.ctx, now = c.currentTime; [[660, 0], [520, 0.28]].forEach(([f, dl]) => { const o = c.createOscillator(), g = c.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0, now + dl); g.gain.linearRampToValueAtTime(0.18, now + dl + 0.03); g.gain.exponentialRampToValueAtTime(0.001, now + dl + 0.5); o.connect(g); g.connect(AU.master); o.start(now + dl); o.stop(now + dl + 0.55); });
+    setTimeout(() => { const u = new SpeechSynthesisUtterance(msg); u.lang = el ? "el-GR" : "en-US"; u.rate = 0.95; u.volume = 0.85; speechSynthesis.cancel(); speechSynthesis.speak(u); }, 650); } catch (e) {}
+}
 function toggleSound() {
   if (!AU.ctx) audioInit(); AU.on = !AU.on; if (AU.ctx.state === "suspended") AU.ctx.resume(); document.getElementById("snd").textContent = AU.on ? "🔊" : "🔇"; document.getElementById("snd").classList.toggle("on", AU.on);
 }
@@ -1716,6 +1803,9 @@ function render() {
   acc += dt; if (acc > 0.1) { acc = 0; hud(); }
   demoFrame(dt);
   if (walk.on && !vr) stepWalk(dt); else if ((hand.on || PAD.act) && !vr) { const rx = hand.rx + PAD.rx, ry = hand.ry + PAD.ry, zm = hand.zoom + PAD.zoom; cam.th -= rx * dt * 1.8; cam.ph = Math.max(0.25, Math.min(1.5, cam.ph - ry * dt * 1.2)); cam.r = Math.max(6, Math.min(48, cam.r * (1 - zm * dt * 1.2))); if (rx || ry) { tour = false; syncTour(); } }
+  if (CLOCK.cv) { const hh = Math.floor(t), key = hh + lang; if (key !== CLOCK.key) { CLOCK.key = key; const g = CLOCK.cv.getContext("2d"), sh = ["A", "B", lang === "el" ? "Γ" : "C"][Math.floor((hh % 24) / 8)], hr = hh % 24;
+      g.fillStyle = "#0a1220"; g.fillRect(0, 0, 512, 192); g.strokeStyle = "#2B4C86"; g.lineWidth = 6; g.strokeRect(3, 3, 506, 186); g.textAlign = "center"; g.fillStyle = "#7fe9ff"; g.font = "700 84px 'IBM Plex Mono', monospace"; g.fillText(String(hr).padStart(2, "0") + ":00", 256, 92);
+      g.fillStyle = "#9CC1FF"; g.font = "600 34px Inter, sans-serif"; g.fillText((lang === "el" ? "ΩΡΑ " : "HOUR ") + hh + " · " + (lang === "el" ? "ΒΑΡΔΙΑ " : "SHIFT ") + sh, 256, 152); CLOCK.tex.needsUpdate = true; } }
   STEAM.puffs.forEach((sp) => { const u = ((time * 0.35 + sp.userData.ph) % 1.6) / 1.6; sp.position.set(sp.userData.x + Math.sin(sp.userData.ph * 7 + u * 3) * 0.4, sp.userData.y - u * 1.6, sp.userData.z + 0.2 + u * 0.3); sp.scale.setScalar(0.5 + u * 1.6); sp.material.opacity = 0.2 * Math.sin(Math.PI * u); });
   if (STEAM.eng) { const k = STEAM.eng; k.armR.rotation.x = -1.0 + Math.sin(time * 3) * 0.12; k.armL.rotation.x = -0.9; k.head.rotation.x = 0.1 + Math.sin(time * 0.7) * 0.15; }
   applyCamera(); audioUpdate(time);

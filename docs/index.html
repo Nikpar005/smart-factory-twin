@@ -322,6 +322,7 @@ function label(w, h) {
   spr.layers.set(1); spr.scale.set(w, h, 1); spr.renderOrder = 10; spr.userData.canvas = c; spr.userData.tex = tex; return spr;
 }
 
+const XS_BOLT = [[-1.15, -1.0], [1.15, -1.0], [-1.15, 1.0], [1.15, 1.0]];
 function buildMachine(name, i) {
   const g = new THREE.Group(); g.position.x = XS[i];
   g.add(box(2.6, 0.3, 2.2, body, 0, 0.15, 0));
@@ -381,11 +382,28 @@ function buildMachine(name, i) {
     const inst = M.gltf.scene.clone(true); inst.scale.setScalar(M.scale || 1); inst.position.set(...(M.pos || [0, 0, 0])); inst.rotation.y = M.rot || 0; g.add(inst);
     if (M.gltf.animations && M.gltf.animations.length) { parts.mixer = new THREE.AnimationMixer(inst); M.gltf.animations.forEach((c) => parts.mixer.clipAction(c).play()); } } }
   // sygnalizatoras
+  // ---- λεπτομέρειες: χρώμα σταθμού, πάνελ χειρισμού, αεραγωγοί, κοχλίες, σωληνώσεις, πινακίδα ----
+  { const AC = [0x2f9bff, 0xff8a2b, 0x14b8a6, 0xa855f7][i % 4], acM = new THREE.MeshStandardMaterial({color:AC, metalness:0.45, roughness:0.35, emissive:AC, emissiveIntensity:0.12});
+    const rubM = new THREE.MeshStandardMaterial({color:0x0c0f14, roughness:0.85, metalness:0.1}), btnR = new THREE.MeshStandardMaterial({color:0xe11d1d, emissive:0x7a0a0a, emissiveIntensity:0.6}), btnG = new THREE.MeshBasicMaterial({color:new THREE.Color(0x22d37a).multiplyScalar(1.6)}), btnY = new THREE.MeshBasicMaterial({color:new THREE.Color(0xffc928).multiplyScalar(1.5)});
+    g.add(box(2.62, 0.12, 2.22, acM, 0, 0.36, 0));                                  // έγχρωμη ζώνη βάσης
+    g.add(box(0.9, 0.08, 0.6, acM, 0.55, 1.69, -1.4), box(0.92, 0.04, 0.62, metalL, 0.55, 1.74, -1.4)); // καπάκι ντουλαπιού
+    for (let k = 0; k < 6; k++) g.add(box(0.5, 0.025, 0.02, darkM, 0.55, 0.45 + k * 0.07, -1.12));  // αεραγωγός
+    g.add(box(0.5, 0.42, 0.04, darkM, 0.55, 1.22, -1.11));                          // οθόνη/πάνελ
+    [[0.4, btnG], [0.55, btnY], [0.7, btnG]].forEach(([x, m]) => { const b = cyl(0.04, 0.04, 0.03, m, x, 1.0, -1.1, 12); b.rotation.x = Math.PI / 2; g.add(b); });
+    { const es = cyl(0.07, 0.07, 0.05, btnR, 0.38, 0.86, -1.1, 16); es.rotation.x = Math.PI / 2; g.add(es, box(0.2, 0.2, 0.03, yellowM, 0.38, 0.86, -1.115)); }
+    for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; const bl = cyl(0.035, 0.035, 0.03, metalL, XS_BOLT[k % 4][0], 0.31, XS_BOLT[k % 4][1], 8); g.add(bl); }
+    // εύκαμπτοι σωλήνες (υδραυλικά/καλώδια) από το ντουλάπι προς τη μηχανή
+    const hose = (pts, r, m) => g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))), 24, r, 8, false), m));
+    hose([[0.2, 0.7, -1.3], [-0.2, 0.45, -1.15], [-0.7, 0.55, -0.9], [-1.0, 1.0, -0.8]], 0.035, rubM);
+    hose([[0.3, 1.2, -1.4], [-0.1, 1.9, -1.2], [-0.8, 2.2, -0.9], [-1.1, 2.0, -0.7]], 0.03, new THREE.MeshStandardMaterial({color:0xc0392b, roughness:0.6}));
+    hose([[0.85, 0.9, -1.2], [1.3, 0.55, -1.0], [1.3, 0.4, -0.2]], 0.03, new THREE.MeshStandardMaterial({color:0x2d6df0, roughness:0.6}));
+    const pl = signSprite(["CUT-01", "ASM-02", "QC-03", "PACK-04"][i % 4], "#" + AC.toString(16).padStart(6, "0"), 0.9, 0.24); pl.position.set(-0.7, 0.55, 1.15); g.add(pl);
+    const fan = cyl(0.14, 0.14, 0.04, darkM, 0.2, 1.5, -1.12, 16); fan.rotation.x = Math.PI / 2; g.add(fan); }
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshStandardMaterial({color:0x22C55E, emissive:0x22C55E, emissiveIntensity:1.2}));
   beacon.position.set(1.05, 2.95, 0.8); g.add(beacon);
   const pole = box(0.06, 0.5, 0.06, metal, 1.05, 2.65, 0.8); g.add(pole);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:0x22C55E, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false}));
-  glow.scale.set(1.3, 1.3, 1); glow.position.copy(beacon.position); g.add(glow);
+  glow.scale.set(0.85, 0.85, 1); glow.position.copy(beacon.position); g.add(glow);
   const light = new THREE.PointLight(0x22C55E, 1.0, 7); light.position.set(0, 2.6, 1.2); g.add(light);
   const sweep = new THREE.Group(); sweep.position.copy(beacon.position);
   const coneG = new THREE.ConeGeometry(0.7, 3.2, 20, 1, true); coneG.translate(0, -1.6, 0);
@@ -750,7 +768,7 @@ function buildWorld(key, z) {
   });
   grp.add(box(22, 0.1, 0.12, metalL, 0, 0.5, 0.7)); grp.add(box(22, 0.1, 0.12, metalL, 0, 0.5, -0.7));
   const machines = D.stations.map((n, i) => { const m = buildMachine(n, i); grp.add(m.g);
-    m.sens = label(1.5, 0.82); m.sens.position.set(2.15, 1.7, 1.45); m.g.add(m.sens);
+    m.sens = label(1.2, 0.66); m.sens.position.set(0.6, 3.25, -1.2); m.g.add(m.sens);
     m.cones = new THREE.Group(); [-1.55, 1.55].forEach((xx) => { m.cones.add(cyl(0.02, 0.16, 0.55, orangeM, xx, 0.3, 2.35, 12), cyl(0.115, 0.12, 0.09, whiteM, xx, 0.38, 2.35, 12)); }); m.cones.visible = false; m.g.add(m.cones); m.cost = label(2.2, 0.75); m.cost.position.set(0, 5.6, 0); m.cost.visible = false; m.g.add(m.cost);
     m.bm = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), new THREE.MeshBasicMaterial({color:0xff8a2b, transparent:true, opacity:0.5, blending:THREE.AdditiveBlending, depthWrite:false})); m.bm.position.y = 1.3; m.bm.visible = false; m.g.add(m.bm); m.boom = 0; m.pl = "";
     return m; });

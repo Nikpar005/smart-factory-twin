@@ -309,8 +309,9 @@ const cyl = (r1, r2, h, m, x = 0, y = 0, z = 0, seg = 20) => { const o = new THR
 const glassM = new THREE.MeshStandardMaterial({color:0x9ec8ff, transparent:true, opacity:0.12, roughness:0.05, metalness:0.2, depthWrite:false});
 const orangeM = new THREE.MeshStandardMaterial({color:0xf07b1d, metalness:0.35, roughness:0.4, emissive:0x3a1a00, emissiveIntensity:0.15, envMapIntensity:1.2});
 const darkM = new THREE.MeshStandardMaterial({color:0x151a22, metalness:0.7, roughness:0.35});
-const MODELS = {};
-async function loadModels() { try { const r = await fetch("models/manifest.json"); if (!r.ok || !THREE.GLTFLoader) return; const mf = await r.json(), L = new THREE.GLTFLoader();
+const MODELS = {}, EXTRAS = [];
+async function loadModels() { try { const r = await fetch("models/manifest.json"); if (!r.ok || !THREE.GLTFLoader) return; const mf = await r.json(), L = new THREE.GLTFLoader(), ex = Array.isArray(mf._extras) ? mf._extras : []; delete mf._extras;
+  await Promise.all(ex.map((e) => new Promise((res) => L.load("models/" + e.file, (gl) => { EXTRAS.push(Object.assign({gltf:gl}, e)); res(); }, undefined, () => res()))));
   await Promise.all(Object.entries(mf).map(([k, v]) => new Promise((res) => L.load("models/" + v.file, (gl) => { MODELS[k] = Object.assign({gltf:gl}, v); res(); }, undefined, () => res())))); } catch (e) {} }
 const box = (w,h,d,m,x=0,y=0,z=0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m); o.position.set(x,y,z); return o; };
 
@@ -420,7 +421,9 @@ function makeWorker(vest, helm, x, z) {
   part(new THREE.SphereGeometry(0.14, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hm, 0, 0.03, 0, head); part(new THREE.BoxGeometry(0.3, 0.02, 0.18), hm, 0, 0.02, 0.1, head);
   const mk = (sx, y, len, w, mat, boot) => { const pv = new THREE.Group(); pv.position.set(sx, y, 0); rot.add(pv); part(new THREE.BoxGeometry(w, len, w + 0.02), mat, 0, -len / 2, 0, pv); if (boot) part(new THREE.BoxGeometry(w + 0.01, 0.08, w + 0.1), bootM, 0, -len + 0.03, 0.03, pv); else part(new THREE.SphereGeometry(0.06, 8, 8), skinM, 0, -len - 0.03, 0, pv); return pv; };
   const legL = mk(-0.1, 0.86, 0.82, 0.15, pantsM, true), legR = mk(0.1, 0.86, 0.82, 0.15, pantsM, true), armL = mk(-0.27, 1.42, 0.55, 0.1, vm, false), armR = mk(0.27, 1.42, 0.55, 0.1, vm, false);
-  g.position.set(x, 0, z); return {g, rot, head, legL, legR, armL, armR, phase:Math.random() * 6, x, z, yaw:0};
+  const wr = new THREE.Group(); wr.add(box(0.04, 0.3, 0.04, metalL, 0, -0.72, 0.05), box(0.13, 0.06, 0.05, metalL, 0, -0.89, 0.05)); wr.visible = false; armR.add(wr);
+  const spark = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:0x7fe9ff, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false})); spark.scale.set(0.45, 0.45, 1); spark.position.set(0, -0.92, 0.12); spark.visible = false; armR.add(spark);
+  g.position.set(x, 0, z); return {g, rot, head, legL, legR, armL, armR, wr, spark, phase:Math.random() * 6, x, z, yaw:0};
 }
 function makeWorkers(grp) {
   const list = [
@@ -450,8 +453,10 @@ function updateWorkers(w, dt, time, tt) {
     const sw = mv ? Math.sin(k.phase) * 0.55 : 0;
     k.legL.rotation.x = sw; k.legR.rotation.x = -sw; k.armL.rotation.x = o.carry ? -1.05 : -sw * 0.8; k.armR.rotation.x = o.carry ? -1.05 : sw * 0.8;
     k.rot.position.y = mv ? Math.abs(Math.sin(k.phase)) * 0.035 : Math.sin(time * 1.6 + k.phase) * 0.004;
-    if (o.type === "op" && !mv && face !== null && br > 0) { k.armR.rotation.x = -1.25 + Math.sin(time * 3.4) * 0.18; k.armL.rotation.x = -0.35; k.head.rotation.x = 0.3 + Math.sin(time * 1.2) * 0.05; }
-    else k.head.rotation.x = 0;
+    if (o.type === "op" && !mv && face !== null && br > 0) {
+      if (br === 2 || br === 4) { k.rot.position.y = -0.24 + Math.sin(time * 2) * 0.006; k.legL.rotation.x = -1.0; k.legR.rotation.x = 0.55; k.armR.rotation.x = -1.3 + Math.sin(time * 7) * 0.5; k.armL.rotation.x = -0.9; k.head.rotation.x = 0.45; k.wr.visible = true; k.spark.visible = br === 2; k.spark.material.opacity = 0.45 + 0.55 * Math.abs(Math.sin(time * 23)); }
+      else { k.armR.rotation.x = -1.25 + Math.sin(time * 3.4) * 0.18; k.armL.rotation.x = -0.35; k.head.rotation.x = 0.3 + Math.sin(time * 1.2) * 0.05; k.wr.visible = false; k.spark.visible = false; } }
+    else { k.head.rotation.x = 0; if (k.wr) { k.wr.visible = false; k.spark.visible = false; } }
     k.g.position.set(k.x, 0, k.z); k.rot.rotation.y = k.yaw;
   });
 }
@@ -693,11 +698,16 @@ function buildWorld(key, z) {
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 6.5), new THREE.MeshBasicMaterial({map:GLOW, color:0x6f9cff, transparent:true, opacity:0.07, blending:THREE.AdditiveBlending, depthWrite:false})); pool.rotation.x = -Math.PI/2; pool.position.set(xx, 0.03, 0); grp.add(pool);
   });
   grp.add(box(22, 0.1, 0.12, metalL, 0, 0.5, 0.7)); grp.add(box(22, 0.1, 0.12, metalL, 0, 0.5, -0.7));
-  const machines = D.stations.map((n, i) => { const m = buildMachine(n, i); grp.add(m.g); return m; });
+  const machines = D.stations.map((n, i) => { const m = buildMachine(n, i); grp.add(m.g);
+    m.sens = label(1.5, 0.82); m.sens.position.set(2.15, 1.7, 1.45); m.g.add(m.sens);
+    m.cones = new THREE.Group(); [-1.55, 1.55].forEach((xx) => { m.cones.add(cyl(0.02, 0.16, 0.55, orangeM, xx, 0.3, 2.35, 12), cyl(0.115, 0.12, 0.09, whiteM, xx, 0.38, 2.35, 12)); }); m.cones.visible = false; m.g.add(m.cones);
+    m.bm = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), new THREE.MeshBasicMaterial({color:0xff8a2b, transparent:true, opacity:0.5, blending:THREE.AdditiveBlending, depthWrite:false})); m.bm.position.y = 1.3; m.bm.visible = false; m.g.add(m.bm); m.boom = 0; m.pl = "";
+    return m; });
   const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.3, 0.34), boxMat, 4*48 + 16);
   inst.frustumCulled = false; inst.castShadow = true; grp.add(inst);
   const title = label(6.6, 0.95); title.position.set(-9.2, 5.9, 0); grp.add(title);
   const flow = []; for (let k = 0; k < 14; k++) flow.push({x:-10 + k*1.4});
+  EXTRAS.forEach((e) => { const o = e.gltf.scene.clone(true); o.scale.setScalar(e.scale || 1); o.position.set(...(e.pos || [0, 0, 0])); o.rotation.y = e.rot || 0; o.traverse((q) => { if (q.isMesh) q.castShadow = true; }); grp.add(o); });
   const workers = makeWorkers(grp), agv = makeAGV(grp), scada = makeScada(grp), hub = makeHub(grp), env = makeEnv(grp);
   return {key, z, grp, rig, cones, workers, agv, scada, hub, env, belt, machines, inst, flow, title, data: D.worlds[key]};
 }
@@ -743,6 +753,19 @@ function drawLabel(m, st, est, unit) {
   g.fillStyle = "#C9D3E0"; g.fillRect(bx + bw*D.theta/D.cap, by-6, 2, 30); g.fillRect(bx + bw*D.warn/D.cap, by-6, 2, 30);
   m.lab.userData.tex.needsUpdate = true;
 }
+let shakeV = 0;
+const SENSN = {s4:["Θερμοκρασία LPT", "LPT temperature"], s11:["Πίεση HPC", "HPC pressure"], s7:["Πίεση HPC", "HPC pressure"], s12:["Ροή καυσίμου", "Fuel flow"]}, SENSC = ["#22d3ee", "#f59e0b"];
+function drawSens(m, i, cyc) {
+  const key = i + "|" + cyc + "|" + lang; if (key === m.sKey) return; m.sKey = key; const sd = D.sensors && D.sensors[D.stations[i]]; if (!sd) return;
+  const c = m.sens.userData.canvas, g = c.getContext("2d"), W = c.width / c.K, H = c.height / c.K; g.setTransform(c.K, 0, 0, c.K, 0, 0); g.clearRect(0, 0, W, H);
+  g.fillStyle = "rgba(10,18,32,.9)"; g.strokeStyle = "#2B4C86"; g.lineWidth = 3; g.fillRect(0, 0, W, H); g.strokeRect(1.5, 1.5, W - 3, H - 3);
+  g.fillStyle = "#9CC1FF"; g.font = "600 17px Inter, sans-serif"; g.fillText(lang === "el" ? "ΠΡΑΓΜΑΤΙΚΟΙ ΑΙΣΘΗΤΗΡΕΣ (C-MAPSS)" : "REAL SENSORS (C-MAPSS)", 14, 24);
+  sd.names.forEach((nm, k) => { const y0 = 36 + k * (H - 44) / 2, h = (H - 44) / 2 - 8, arr = sd.z[k], hi = Math.min(arr.length, cyc), lo = Math.max(0, hi - 60), n = hi - lo;
+    g.fillStyle = SENSC[k]; g.font = "600 16px Inter, sans-serif"; g.fillText(((SENSN[nm] || [nm, nm])[lang === "el" ? 0 : 1]) + " (" + nm + ")", 14, y0 + 14);
+    g.strokeStyle = "rgba(255,255,255,.12)"; g.lineWidth = 1; g.beginPath(); g.moveTo(14, y0 + 20 + h / 2); g.lineTo(W - 14, y0 + 20 + h / 2); g.stroke();
+    g.strokeStyle = SENSC[k]; g.lineWidth = 2.5; g.beginPath(); for (let q = 0; q < n; q++) { const v = Math.max(-3, Math.min(3, arr[lo + q])), x = 14 + (W - 28) * q / Math.max(1, 59), y = y0 + 20 + h * (0.5 - v / 6); q ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); });
+  m.sens.userData.tex.needsUpdate = true;
+}
 function drawTitle(w, text) {
   const key = text; if (w.titleKey === key) return; w.titleKey = key;
   const c = w.title.userData.canvas, g = c.getContext("2d"), cw = c.width / c.K, ch = c.height / c.K; g.setTransform(c.K, 0, 0, c.K, 0, 0); g.clearRect(0, 0, cw, ch);
@@ -775,6 +798,8 @@ function updateWorld(w, dt, time) {
     m.beacon.material.color.setHex(col); m.beacon.material.emissive.setHex(col); m.glow.material.color.setHex(col); m.light.color.setHex(col);
     const pulse = level === "alarm" || level === "fail" ? 0.6 + 0.4 * Math.sin(time * 9) : 1;
     m.beacon.material.emissiveIntensity = 0.5 + 1.2 * pulse; m.glow.material.opacity = 0.5 + 0.5 * pulse; m.light.intensity = 0.7 + 1.3 * pulse * (level === "ok" ? 0.4 : 1);
+    if (level === "fail" && m.pl !== "fail") m.boom = 1; m.pl = level;
+    if (m.boom > 0) { m.boom = Math.max(0, m.boom - dt * 1.1 * (playing ? 1 : 0)); m.bm.visible = true; m.bm.scale.setScalar(0.4 + (1 - m.boom) * 4.2); m.bm.material.opacity = 0.55 * m.boom; m.light.intensity += 9 * m.boom * m.boom; shakeV = Math.max(shakeV, m.boom * m.boom); } else m.bm.visible = false;
     m.strip.emissive.setHex(col); m.strip.emissiveIntensity = (level === "fail" || level === "alarm") ? 0.8 + 1.4 * pulse : 1.5;
     m.sweep.visible = level === "fail" || level === "alarm"; if (m.sweep.visible) { m.sweep.rotation.y += dt * 4.5; m.sweep.children[0].material.color.setHex(col); }
     m.smoke.visible = level === "fail" && G.particles;
@@ -797,6 +822,8 @@ function updateWorld(w, dt, time) {
     if (m.parts.press) m.parts.press.position.y = 1.55 + Math.sin(m.phase * 2.4) * 0.45;
     if (level === "fail" || level === "alarm") m.g.position.y = Math.sin(time * 38) * 0.008 * (level === "fail" ? 0.0 : 1); else m.g.position.y = 0;
     drawLabel(m, level, est, D.units[m.name]);
+    if (m.sens) { m.sens.visible = !LIVE.on; if (m.sens.visible) drawSens(m, i, cyc); }
+    m.cones.visible = DOWN(level);
     // σπίθες
     const attr = m.pts.geometry.attributes.position, arr = attr.array;
     m.pts.visible = level === "fail" && G.particles;
@@ -850,6 +877,7 @@ function applyCamera() {
   const px = Math.sin(cam.ph) * Math.sin(th), pz = Math.sin(cam.ph) * Math.cos(th);
   camera.position.set(cam.tx + R * px, cam.ty + R * sy, cam.tz + R * pz);
   camera.lookAt(cam.tx, cam.ty, cam.tz);
+  if (shakeV > 0.02) camera.position.set(camera.position.x + (Math.random() - 0.5) * 0.14 * shakeV, camera.position.y + (Math.random() - 0.5) * 0.1 * shakeV, camera.position.z);
 }
 let drag = null, pinch = null, moved = 0;
 canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, e); moved = 0; drag = {x:e.clientX, y:e.clientY}; });
@@ -1381,30 +1409,50 @@ function padPoll() {
 }
 
 // ---------- ήχος (WebAudio, χωρίς αρχεία) ----------
-const AU = {ctx:null, on:false};
+const AU = {ctx:null, on:false, wref:null, srcs:[]}, auD = new THREE.Vector3();
 function audioInit() {
-  const c = AU.ctx = new (window.AudioContext || window.webkitAudioContext)(), mk = (t, f) => { const o = c.createOscillator(); o.type = t; o.frequency.value = f; o.start(); return o; }, gn = (v) => { const x = c.createGain(); x.gain.value = v; return x; };
-  AU.master = gn(0); AU.master.connect(c.destination);
-  const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 260; AU.hum = gn(0); AU.o1 = mk("sawtooth", 50); AU.o2 = mk("triangle", 100); AU.o1.connect(lp); AU.o2.connect(lp); lp.connect(AU.hum); AU.hum.connect(AU.master);
+  const c = AU.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  AU.master = c.createGain(); AU.master.gain.value = 0; AU.master.connect(c.destination);
   const nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = nb.getChannelData(0); for (let k = 0; k < d.length; k++) d[k] = Math.random() * 2 - 1;
-  const ns = c.createBufferSource(); ns.buffer = nb; ns.loop = true; ns.start(); const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1100; bp.Q.value = 0.8; AU.noise = gn(0); ns.connect(bp); bp.connect(AU.noise); AU.noise.connect(AU.master);
-  AU.whine = gn(0); AU.o3 = mk("sine", 420); AU.o3.connect(AU.whine); AU.whine.connect(AU.master);
-  AU.alarm = gn(0); AU.o4 = mk("square", 880); AU.o4.connect(AU.alarm); AU.alarm.connect(AU.master);
+  AU.noise = c.createBufferSource(); AU.noise.buffer = nb; AU.noise.loop = true; AU.noise.start();
+  const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 170; const hg = c.createGain(); hg.gain.value = 0.03; AU.noise.connect(lp); lp.connect(hg); hg.connect(AU.master);
+}
+function audioSources() {
+  AU.srcs.forEach((q) => q.dispose()); AU.srcs = []; const c = AU.ctx, M = AU.master;
+  const panner = () => { const p = c.createPanner(); p.panningModel = "HRTF"; p.distanceModel = "inverse"; p.refDistance = 2.5; p.rolloffFactor = 1.3; p.maxDistance = 80; p.connect(M); return p; };
+  const osc = (type, f, dst, lpf) => { const o = c.createOscillator(); o.type = type; o.frequency.value = f; const g = c.createGain(); g.gain.value = 0; let n = o; if (lpf) { const l = c.createBiquadFilter(); l.type = "lowpass"; l.frequency.value = lpf; o.connect(l); n = l; } n.connect(g); g.connect(dst); o.start(); return {o, g}; };
+  const nz = (type, f, dst) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = 0.8; const g = c.createGain(); g.gain.value = 0; AU.noise.connect(b); b.connect(g); g.connect(dst); return {b, g}; };
+  const pos = (p, x, y, z) => { if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z); };
+  worlds.forEach((w) => {
+    const BPF = [2200, 900, 1500, 600];
+    w.machines.forEach((m, i) => { const p = panner(), hum = osc("sawtooth", 45 + i * 7, p, 300), n1 = nz("bandpass", BPF[i], p), wh = osc("sine", 420, p), al = osc("square", 880, p), bo = nz("lowpass", 500, p); pos(p, XS[i], 1.4, w.z);
+      AU.srcs.push({dispose() { [hum.o, wh.o, al.o].forEach((o) => { try { o.stop(); } catch (e) {} }); [n1.b, bo.b].forEach((b) => b.disconnect()); p.disconnect(); },
+        update(time, now, tt) { const L = lv(w, i, tt)[1], r = RANK[L] || 0, run = !DOWN(L) && playing;
+          hum.g.gain.setTargetAtTime(run ? 0.12 : 0, now, 0.3); hum.o.frequency.setTargetAtTime(45 + i * 7 + r * 3, now, 0.3);
+          n1.g.gain.setTargetAtTime((run ? 0.02 : 0) + (r === 1 ? 0.03 : r === 3 ? 0.07 : 0) * (0.6 + 0.4 * Math.sin(time * 14)), now, 0.1);
+          wh.g.gain.setTargetAtTime(r >= 1 && r <= 3 ? 0.012 * r : 0, now, 0.2); wh.o.frequency.setTargetAtTime(380 + 90 * r + Math.sin(time * 6) * 20, now, 0.1);
+          al.g.gain.setTargetAtTime((r === 3 || r === 4) && Math.sin(time * 8) > 0 ? 0.04 : 0, now, 0.01); bo.g.gain.setTargetAtTime(m.boom > 0.02 ? 0.55 * m.boom * m.boom : 0, now, 0.03); } }); });
+    [w.env.F1, w.env.F2].forEach((f) => { const p = panner(), bp = osc("square", 1000, p), en = osc("sawtooth", 62, p, 220);
+      AU.srcs.push({dispose() { [bp.o, en.o].forEach((o) => { try { o.stop(); } catch (e) {} }); p.disconnect(); },
+        update(time, now) { pos(p, f.x, 1, w.z + f.z); const b = f.busy && playing; bp.g.gain.setTargetAtTime(b && time % 0.9 < 0.45 ? 0.04 : 0, now, 0.01); en.g.gain.setTargetAtTime(b ? 0.05 : 0.008, now, 0.1); } }); });
+    [[w.env.tin, w.env.I], [w.env.tout, w.env.O]].forEach(([tk, S_]) => { const p = panner(), rb = osc("sawtooth", 38, p, 150), ns = nz("lowpass", 260, p);
+      AU.srcs.push({dispose() { try { rb.o.stop(); } catch (e) {} ns.b.disconnect(); p.disconnect(); },
+        update(time, now) { pos(p, tk.g.position.x + (tk.g.scale.x < 0 ? 3.2 : -3.2), 1.5, w.z); const mv = (S_.st === "arrive" || S_.st === "leave") && playing, dk = (S_.st === "unload" || S_.st === "load") && playing; rb.g.gain.setTargetAtTime(mv ? 0.16 : dk ? 0.03 : 0, now, 0.2); ns.g.gain.setTargetAtTime(mv ? 0.12 : 0, now, 0.2); } }); });
+  });
 }
 function toggleSound() {
   if (!AU.ctx) audioInit(); AU.on = !AU.on; if (AU.ctx.state === "suspended") AU.ctx.resume(); document.getElementById("snd").textContent = AU.on ? "🔊" : "🔇"; document.getElementById("snd").classList.toggle("on", AU.on);
 }
 document.getElementById("snd").onclick = toggleSound;
 function audioUpdate(time) {
-  if (!AU.ctx) return; const w = worlds[0], now = AU.ctx.currentTime, tt = Math.max(1, t);
-  if (!AU.on || !w || !playing) { AU.master.gain.setTargetAtTime(0, now, 0.15); return; }
-  let run = 0, worst = 0, near = 99; w.machines.forEach((m, i) => { const L = lv(w, i, tt)[1], r = RANK[L] || 0; if (!DOWN(L)) run++; worst = Math.max(worst, r); const dx = camera.position.x - (XS[i]), dz = camera.position.z - w.z; near = Math.min(near, Math.hypot(dx, dz, camera.position.y - 1.3)); });
-  const dist = Math.max(0.35, Math.min(1, 6 / (near + 2)));
-  AU.master.gain.setTargetAtTime(0.9 * dist, now, 0.2);
-  AU.hum.gain.setTargetAtTime(0.09 * run / 4, now, 0.3); AU.o1.frequency.setTargetAtTime(50 + worst * 3 + run * 2, now, 0.3);
-  const rough = worst === 1 ? 0.03 : worst === 3 ? 0.08 : 0; AU.noise.gain.setTargetAtTime(rough * (0.6 + 0.4 * Math.sin(time * 14)), now, 0.1);
-  AU.whine.gain.setTargetAtTime(worst >= 1 && worst <= 3 ? 0.012 * worst : 0, now, 0.2); AU.o3.frequency.setTargetAtTime(380 + 90 * worst + Math.sin(time * 6) * 20, now, 0.1);
-  AU.alarm.gain.setTargetAtTime(worst >= 3 && Math.sin(time * 8) > 0 ? 0.035 : 0, now, 0.01);
+  if (!AU.ctx) return; const c = AU.ctx, now = c.currentTime;
+  if (!AU.on || !worlds.length) { AU.master.gain.setTargetAtTime(0, now, 0.15); return; }
+  AU.master.gain.setTargetAtTime(playing ? 0.9 : 0.2, now, 0.2);
+  if (AU.wref !== worlds) { AU.wref = worlds; audioSources(); }
+  const L = c.listener, cp = camera.position; camera.getWorldDirection(auD);
+  if (L.positionX) { L.positionX.value = cp.x; L.positionY.value = cp.y; L.positionZ.value = cp.z; L.forwardX.value = auD.x; L.forwardY.value = auD.y; L.forwardZ.value = auD.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+  else { L.setPosition(cp.x, cp.y, cp.z); L.setOrientation(auD.x, auD.y, auD.z, 0, 1, 0); }
+  const tt = Math.max(1, t); AU.srcs.forEach((q) => q.update(time, now, tt));
 }
 
 
@@ -1555,7 +1603,7 @@ function render() {
   const dt = Math.min(0.05, clock.getDelta()), time = clock.elapsedTime; padPoll();
   if (LIVE.on) { t = LIVE.t; tl.value = t; } else if (playing) { t += dt * 2.0 * speedMul; if (t >= D.H) { t = D.H; playing = false; syncPlay(); } tl.value = t; }
   if (tour && !vr) { cam.th += dt * 0.16; cam.ph = 1.0 + Math.sin(time * 0.25) * 0.18; }
-  worlds.forEach((w) => { updateWorld(w, dt, time); drawTitle(w, T_()[w.key]); });
+  shakeV = 0; worlds.forEach((w) => { updateWorld(w, dt, time); drawTitle(w, T_()[w.key]); });
   { const a = dustG.attributes.position, ar = a.array; for (let k = 0; k < DUST_N; k++) { ar[k*3+1] += dt * (0.05 + (k % 7) * 0.012); ar[k*3] += Math.sin(time * 0.2 + k) * dt * 0.05; if (ar[k*3+1] > 7) ar[k*3+1] = 0; } a.needsUpdate = true; }
   acc += dt; if (acc > 0.1) { acc = 0; hud(); }
   demoFrame(dt);

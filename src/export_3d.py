@@ -135,8 +135,13 @@ for s in STATIONS:
             tp = sorted(zip(features, sv_all[r], d[features].iloc[i].values), key=lambda x: -abs(x[1]))[:3]
             shap_at[s][i + 1] = [[f, round(float(v), 2), round(float(sh), 1)] for f, sh, v in tp]
 
+# πραγματικοί αισθητήρες C-MAPSS (z-score) ανά σταθμό και κύκλο, για τα γραφήματα πάνω στις μηχανές
+SENS = [c for c in ("s4", "s11") if c in features] or features[:2]
+mu, sd = train[SENS].mean(), train[SENS].std().replace(0, 1)
+sensors = {s: dict(names=SENS, z=[[round(float((eng[s][k].iloc[i] - mu[k]) / sd[k]), 2) for i in range(len(eng[s]))] for k in SENS]) for s in STATIONS}
+
 out = dict(
-    stations=STATIONS, units={k: int(v) for k, v in assign.items()}, H=H, Tmax=Tmax, theta=THETA, warn=THETA + WARN, cap=RUL_CAP,
+    sensors=sensors, stations=STATIONS, units={k: int(v) for k, v in assign.items()}, H=H, Tmax=Tmax, theta=THETA, warn=THETA + WARN, cap=RUL_CAP,
     t_warn=t_warn, t_order=t_order, t_fail=t_fail, t_cut=t_cut, true_at_order=true_at_order,
     cost_m={s: round(v) for s, v in cost_m.items()}, cost_f={s: round(v) for s, v in cost_f.items()},
     shap=[dict(sensor=f, value=round(float(v), 2), shap=round(float(sh), 1)) for f, sh, v in top],

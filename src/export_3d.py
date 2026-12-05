@@ -22,7 +22,7 @@ from line_sim import STATIONS, extra_all_stations, simulate_line  # noqa: E402
 THETA, WARN, H = 11, 20, 236
 DOWN_M, DOWN_F = 2, 8
 REPAIR_M, REPAIR_F, DELAY = 500, 3000, 4.0
-TARGETS = {"Κοπή": 30, "Συναρμολόγηση": 7, "Έλεγχος": 65, "Συσκευασία": 120}
+TARGETS = {"Κοπή": 100, "Συναρμολόγηση": 7, "Έλεγχος": 65, "Συσκευασία": 120}
 
 train = load_train()
 test, rul_final = load_test()

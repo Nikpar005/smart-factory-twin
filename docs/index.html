@@ -56,7 +56,7 @@ body.vr #live,body.vr .hud,body.vr #panel,body.vr #settings,body.vr #fps,body.vr
 #wi .res{margin-top:8px;padding:8px;border-radius:6px;background:#10261c;border:1px solid #22C55E;font-weight:600;line-height:1.5}
 #cap{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);max-width:min(780px,92vw);background:#0B1018ec;border:1px solid #3B82F6;border-radius:12px;padding:12px 20px;font-size:18px;line-height:1.4;text-align:center;z-index:9;display:none;box-shadow:0 8px 30px #000a}
 #cap small{display:block;color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:3px}
-#demox{position:fixed;right:14px;top:96px;z-index:9;display:none}body.demo #demox{display:block}body.demo #note,body.demo #live,body.demo #wi,body.demo #settings{display:none!important}
+#demox,#demonext{position:fixed;right:14px;top:96px;z-index:9;display:none}#demonext{top:140px}body.demo #demox,body.demo #demonext{display:block}body.demo::before,body.demo::after{content:'';position:fixed;left:0;right:0;height:7vh;z-index:3;pointer-events:none}body.demo::before{top:0;background:linear-gradient(#000c,transparent)}body.demo::after{bottom:0;background:linear-gradient(transparent,#000c)}#cap small{display:block;color:#7fb0ff;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}#cap .dots{display:flex;gap:5px;justify-content:center;margin-bottom:6px}#cap .dots i{width:22px;height:4px;border-radius:2px;background:#2b3a52}#cap .dots i.d{background:#3B82F6}#cap .dots i.c{background:#22d3ee}.dres{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.dres>div{border-radius:12px;padding:8px 18px;min-width:150px;border:1px solid}.dres small{margin:0!important}.dres b{display:block;font-size:30px;line-height:1.1}.dres span{font-size:13px;opacity:.8}.dres .ok{border-color:#34d399;background:#06402f}.dres .bad{border-color:#f87171;background:#4a1010}.dres .sv{border-color:#3B82F6;background:#10264d}body.demo #note,body.demo #live,body.demo #wi,body.demo #settings{display:none!important}
 body.vr #wi,body.vr #cap,body.vr #demox{display:none!important}
 #ldia{display:grid;grid-template-columns:76px 1fr 76px;gap:4px;align-items:center;margin:8px 0 4px}
 #ldia .nd{border:1px solid #2B4C86;background:#16233a;border-radius:7px;padding:6px 4px;text-align:center;font-weight:700;font-size:11px;line-height:1.25}#ldia .nd small{display:block;font-weight:500;color:var(--muted);font-size:9.5px;margin-top:2px}
@@ -107,7 +107,7 @@ body.vr #vrexit{display:block}
 <div id="settings" class="card"></div>
 <div id="live" class="card"></div>
 <div id="wi" class="card"></div>
-<div id="cap"></div><button id="demox">✕ Demo</button>
+<div id="cap"></div><button id="demox">✕ Demo</button><button id="demonext">⏭</button>
 <div id="joy"><div id="knob"></div></div>
 <div id="walkhint" class="card"></div>
 <button id="walkx">✕</button>
@@ -808,7 +808,7 @@ const STEAM = {puffs:[], eng:null, sit:null}, CLOCK = {cv:null, tex:null, key:""
     const cl = new THREE.PointLight(0x7fb0ff, 0.8, 9); cl.position.set(0, 2.5, 0); cg.add(cl); hall.add(cg); }
   // ατμός από βαλβίδες
   [[-14, 7.5, -17], [3, 7.5, -17], [16, 7.5, -17], [26, 7.4, -9]].forEach(([x, y, z], k) => { for (let q = 0; q < 4; q++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:0xe8f0ff, transparent:true, opacity:0, depthWrite:false})); sp.position.set(x, y, z); sp.userData = {x, y, z, ph:k * 1.3 + q * 0.5}; hall.add(sp); STEAM.puffs.push(sp); } });
-  const rb = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), boxMat, rackBoxes.length); rb.castShadow = false;
+  const rb = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), boxMat.clone(), rackBoxes.length); rb.castShadow = false;
   { const m4 = new THREE.Matrix4(), p3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(); rackBoxes.forEach((b, i) => { m4.compose(p3.set(b[0], b[1], b[2]), q4, s3.set(b[3], b[4], b[5])); rb.setMatrixAt(i, m4); }); } hall.add(rb);
 })();
 
@@ -903,7 +903,7 @@ function buildWorld(key, z) {
   grp.add(box(22, 0.1, 0.12, metalL, 0, 0.5, 0.7)); grp.add(box(22, 0.1, 0.12, metalL, 0, 0.5, -0.7));
   const machines = D.stations.map((n, i) => { const m = buildMachine(n, i); grp.add(m.g);
     m.sens = label(1.2, 0.66); m.sens.position.set(0.6, 3.25, -1.2); m.g.add(m.sens);
-    m.cones = new THREE.Group(); [-1.55, 1.55].forEach((xx) => { m.cones.add(cyl(0.02, 0.16, 0.55, orangeM, xx, 0.3, 2.35, 12), cyl(0.115, 0.12, 0.09, whiteM, xx, 0.38, 2.35, 12)); }); m.cones.visible = false; m.g.add(m.cones); m.cost = label(2.2, 0.75); m.cost.position.set(0, 5.6, 0); m.cost.visible = false; m.g.add(m.cost);
+    m.cones = new THREE.Group(); [-1.55, 1.55].forEach((xx) => { m.cones.add(cyl(0.02, 0.16, 0.55, orangeM, xx, 0.3, 2.35, 12), cyl(0.115, 0.12, 0.09, whiteM, xx, 0.38, 2.35, 12)); }); m.cones.visible = false; m.g.add(m.cones); m.cost = label(2.3, 0.88); m.cost.position.set(0, 5.6, 0); m.cost.visible = false; m.g.add(m.cost);
     m.bm = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), new THREE.MeshBasicMaterial({color:0xff8a2b, transparent:true, opacity:0.5, blending:THREE.AdditiveBlending, depthWrite:false})); m.bm.position.y = 1.3; m.bm.visible = false; m.g.add(m.bm); m.boom = 0; m.pl = "";
     return m; });
   const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.3, 0.34), boxMat, 4*48 + 16);
@@ -1028,7 +1028,12 @@ function updateWorld(w, dt, time) {
     drawLabel(m, level, est, D.units[m.name]);
     if (m.sens) { m.sens.visible = !LIVE.on; if (m.sens.visible) drawSens(m, i, cyc); }
     m.cones.visible = DOWN(level);
-    if (m.cost) { m.cost.visible = level === "fail"; if (m.cost.visible && m.cKey !== lang) { m.cKey = lang; const c = m.cost.userData.canvas, g = c.getContext("2d"), W = c.width / c.K, H = c.height / c.K; g.setTransform(c.K, 0, 0, c.K, 0, 0); g.clearRect(0, 0, W, H); g.fillStyle = "rgba(120,10,10,.92)"; g.fillRect(0, 0, W, H); g.strokeStyle = "#ff6b6b"; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4); g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "700 28px Inter, sans-serif"; g.fillText((lang === "el" ? "ΖΗΜΙΑ ΒΛΑΒΗΣ" : "FAILURE COST"), W / 2, 40); g.font = "800 44px Inter, sans-serif"; g.fillText("−" + fmt(D.cost_f[D.stations[i]] || 0) + " €", W / 2, 92); m.cost.userData.tex.needsUpdate = true; } }
+    if (m.cost) { let oo = null; for (const o of w.data.orders) if (o.station === D.stations[i] && o.t <= tt && (!oo || o.t > oo.t)) oo = o;
+      const on = !!oo && tt < oo.t + oo.dur + 16; m.cost.visible = on;
+      if (on) { const key = oo.kind + oo.t + lang; if (m.cKey !== key) { m.cKey = key; const c = m.cost.userData.canvas, g = c.getContext("2d"), W = c.width / c.K, H = c.height / c.K, el = lang === "el", mt = oo.kind === "maint", st = D.stations[i]; g.setTransform(c.K, 0, 0, c.K, 0, 0); g.clearRect(0, 0, W, H);
+          g.fillStyle = mt ? "rgba(6,78,59,.94)" : "rgba(120,10,10,.94)"; g.fillRect(0, 0, W, H); g.strokeStyle = mt ? "#34d399" : "#ff6b6b"; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4); g.fillStyle = "#fff"; g.textAlign = "center";
+          g.font = "700 27px Inter, sans-serif"; g.fillText(mt ? (el ? "✔ ΠΡΟΛΗΠΤΙΚΗ ΣΥΝΤΗΡΗΣΗ" : "✔ PLANNED MAINTENANCE") : (el ? "✖ ΒΛΑΒΗ" : "✖ FAILURE"), W / 2, 36);
+          g.font = "800 40px Inter, sans-serif"; g.fillText("−" + fmt(mt ? D.cost_m[st] : D.cost_f[st]) + " €", W / 2, 80); g.font = "600 21px Inter, sans-serif"; g.fillStyle = "#cbd5e1"; g.fillText((el ? "στάση " : "downtime ") + oo.dur + (el ? " ώρες" : " h"), W / 2, 108); m.cost.userData.tex.needsUpdate = true; } } }
     // σπίθες
     const attr = m.pts.geometry.attributes.position, arr = attr.array;
     m.pts.visible = level === "fail" && G.particles;
@@ -1672,7 +1677,7 @@ let shotReq = 0;
 document.getElementById('shot').onclick = () => { shotReq = 1; };
 let paT = 0;
 function announce(kind, name) {
-  if (!AU.on || vr || !window.speechSynthesis || performance.now() - paT < 6000) return; paT = performance.now();
+  if (!AU.on || vr || DEMO.on || !window.speechSynthesis || performance.now() - paT < 6000) return; paT = performance.now();
   const el = lang === "el", msg = { warn: el ? `Προειδοποίηση. ${name}. Εκτιμάται αυξημένη φθορά.` : `Warning. ${name}. Increased wear detected.`, alarm: el ? `Συναγερμός. ${name}. Απαιτείται συντήρηση.` : `Alarm. ${name}. Maintenance required.`, fail: el ? `Βλάβη. ${name}. Διακοπή παραγωγής.` : `Failure. ${name}. Production stopped.`, maint: el ? `Ξεκίνησε συντήρηση. ${name}.` : `Maintenance started. ${name}.` }[kind]; if (!msg) return;
   try { const c = AU.ctx, now = c.currentTime; [[660, 0], [520, 0.28]].forEach(([f, dl]) => { const o = c.createOscillator(), g = c.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0, now + dl); g.gain.linearRampToValueAtTime(0.18, now + dl + 0.03); g.gain.exponentialRampToValueAtTime(0.001, now + dl + 0.5); o.connect(g); g.connect(AU.master); o.start(now + dl); o.stop(now + dl + 0.55); });
     setTimeout(() => { const u = new SpeechSynthesisUtterance(msg); u.lang = el ? "el-GR" : "en-US"; u.rate = 0.95; u.volume = 0.85; speechSynthesis.cancel(); speechSynthesis.speak(u); }, 650); } catch (e) {}
@@ -1798,39 +1803,54 @@ function wiRender() {
 }
 
 // ---------- Demo παρουσίασης ----------
-const DEMO = {on:false, step:-1, goal:null, endAt:0};
-const DTX = {el:["Ο twin παρακολουθεί κάθε μηχανή", "Βλέπει τη φθορά πριν χαλάσει", "Ο twin δίνει εντολή συντήρησης", "Χωρίς twin η μηχανή συνεχίζει να φθείρεται", "Χωρίς twin: βλάβη", "Αποτέλεσμα"], en:["The twin watches every machine", "It sees the wear before it fails", "The twin orders maintenance", "Without a twin the machine keeps wearing out", "Without a twin: failure", "Result"]};
+const DEMO = {on:false, step:-1, goal:null, endAt:0, rings:null, spd:0.5};
+const CHT = () => [D.t_warn - 19, D.t_warn - 7, D.t_warn, D.t_order, D.t_order + 3, D.t_fail - 5, D.t_fail + 8, D.H - 0.01];
+const DTX = {el:["Δύο ίδιες γραμμές", "Οι αισθητήρες μιλούν", "Η φθορά φαίνεται", "Ο twin αποφασίζει", "Χωρίς twin: τίποτα δεν αλλάζει", "Η μηχανή σπάει", "Η γραμμή ξαναρχίζει", "Αποτέλεσμα"], en:["Two identical lines", "The sensors speak", "The wear shows", "The twin decides", "Without a twin: nothing changes", "The machine breaks", "The line restarts", "Result"]};
 function demoText(st) {
-  const el = lang === "el", A = eventCost("A", D.H), B = eventCost("B", D.H), fm = (v) => Math.round(v).toLocaleString("en-US"), as = "Συναρμολόγηση";
-  return [el ? "Δύο ίδιες γραμμές παραγωγής: η μπροστινή χωρίς twin, η πίσω με twin. Οι αισθητήρες στέλνουν δεδομένα στον κόμβο Digital Twin (γαλάζια σωματίδια)." : "Two identical production lines: the front one without a twin, the back one with it. Sensors stream data to the Digital Twin hub (cyan particles).",
-    el ? "Η μηχανή Συναρμολόγησης φθείρεται. Το κόκκινο «φάντασμα» δείχνει τι θα γίνει, και το SHAP εξηγεί ποιοι αισθητήρες το προκαλούν." : "The Assembly machine is wearing out. The red “ghost” shows what is coming, and SHAP explains which sensors cause it.",
-    el ? `Ο twin στέλνει εντολή (πορτοκαλί σωματίδια). Συντήρηση 2 ωρών, κόστος €${fm(D.cost_m[as])}. Ο τεχνικός τρέχει στη μηχανή.` : `The twin sends a command (orange particles). 2-hour maintenance, cost €${fm(D.cost_m[as])}. The technician runs to the machine.`,
-    el ? "Η γραμμή χωρίς twin δεν ξέρει τίποτα. Η ίδια μηχανή συνεχίζει να δουλεύει μέχρι να σπάσει." : "The line without a twin knows nothing. The same machine keeps running until it breaks.",
-    el ? `Βλάβη! Στάση 8 ωρών, κόστος επισκευής €${fm(D.cost_f[as])} και ουρές που μεγαλώνουν.` : `Failure! 8-hour stop, repair cost €${fm(D.cost_f[as])} and growing queues.`,
-    el ? `Με twin: €${fm(A)} · Χωρίς twin: €${fm(B)} · Εξοικονόμηση €${fm(B - A)}` : `With twin: €${fm(A)} · Without: €${fm(B)} · Saved €${fm(B - A)}`][st];
+  const el = lang === "el", A = eventCost("A", D.H), B = eventCost("B", D.H), fm = (v) => Math.round(v).toLocaleString("en-US"), as = "Συναρμολόγηση", dm = D.params.down_m, df = D.params.down_f;
+  if (st === 7) return `<div class="dres"><div class="ok"><small>${el ? "ΜΕ TWIN" : "WITH TWIN"}</small><b>€${fm(A)}</b><span>${el ? "στάση " + dm + " ώρες" : dm + " h downtime"}</span></div><div class="bad"><small>${el ? "ΧΩΡΙΣ TWIN" : "WITHOUT TWIN"}</small><b>€${fm(B)}</b><span>${el ? "στάση " + df + " ώρες" : df + " h downtime"}</span></div><div class="sv"><small>${el ? "ΕΞΟΙΚΟΝΟΜΗΣΗ" : "SAVED"}</small><b>€${fm(B - A)}</b><span>−${Math.round(100 * (B - A) / B)}%</span></div></div>`;
+  return [el ? "Δύο ίδιες γραμμές παραγωγής με τα ίδια μηχανήματα: η μπροστινή χωρίς twin, η πίσω με twin. Η μόνη διαφορά είναι ότι η πίσω «σκέφτεται»." : "Two identical production lines with the same machines: the front one without a twin, the back one with it. The only difference is that the back one “thinks”.",
+    el ? "Οι αισθητήρες κάθε μηχανής στέλνουν συνεχώς δεδομένα (γαλάζια σωματίδια) στον κόμβο Digital Twin. Από αυτά το μοντέλο εκτιμά πόσες ώρες ζωής έχει ακόμα η κάθε μηχανή (RUL)." : "Each machine's sensors stream data (cyan particles) to the Digital Twin hub. From it the model estimates how many hours of life each machine has left (RUL).",
+    el ? "Η Συναρμολόγηση φθείρεται. Το κόκκινο «φάντασμα» δείχνει τι έρχεται και το SHAP εξηγεί ποιοι αισθητήρες το προκαλούν. Η μηχανή δουλεύει ακόμα κανονικά." : "Assembly is wearing out. The red “ghost” shows what is coming, and SHAP explains which sensors cause it. The machine still runs normally.",
+    el ? `Το RUL πέφτει κάτω από το όριο ${D.theta}: ο twin στέλνει εντολή συντήρησης (πορτοκαλί σωματίδια). Στάση ${dm} ωρών, κόστος €${fm(D.cost_m[as])}. Ο τεχνικός τρέχει στη μηχανή.` : `RUL drops below the ${D.theta} threshold: the twin sends a maintenance command (orange particles). ${dm}-hour stop, cost €${fm(D.cost_m[as])}. The technician rushes to the machine.`,
+    el ? "Η γραμμή χωρίς twin δεν ξέρει τίποτα. Η ίδια μηχανή συνεχίζει να δουλεύει και φθείρεται κάθε ώρα. ⏩ Περνούν οι ώρες…" : "The line without a twin knows nothing. The same machine keeps running and wearing out every hour. ⏩ Hours pass…",
+    el ? `Βλάβη! Στάση ${df} ωρών, κόστος επισκευής €${fm(D.cost_f[as])} και ουρές που μεγαλώνουν στις επόμενες μηχανές.` : `Failure! ${df}-hour stop, repair cost €${fm(D.cost_f[as])} and growing queues at the next machines.`,
+    el ? "Μετά την επισκευή, η μηχανή ξαναρχίζει από το μηδέν. Η γραμμή με twin όμως δεν σταμάτησε ποτέ για πάνω από 2 ώρες." : "After the repair, the machine restarts from zero. The line with the twin never stopped for more than 2 hours."][st];
 }
 function demoGoal(st) {
-  const as = XS[1], zA = worlds[0].z, zB = worlds[1].z;
-  return [{th:0.6, ph:1.0, r:31, tx:0, ty:1.8, tz:0}, {th:0.3, ph:1.15, r:8, tx:as, ty:1.8, tz:zA}, {th:-0.35, ph:1.0, r:12, tx:as * 0.5, ty:3.2, tz:zA}, {th:-0.3, ph:1.15, r:8, tx:as, ty:1.8, tz:zB}, {th:0.1, ph:1.05, r:13, tx:as, ty:1.7, tz:zB}, {th:0.5, ph:1.0, r:31, tx:0, ty:1.8, tz:0}][st];
+  const as = XS[1], zA = worlds[0].z, zB = worlds[1].z, mz = (zA + zB) / 2;
+  return [{th:0.62, ph:0.95, r:34, tx:0, ty:1.8, tz:mz}, {th:0.2, ph:1.12, r:13, tx:0, ty:3.0, tz:zA}, {th:0.3, ph:1.15, r:8, tx:as, ty:1.8, tz:zA}, {th:-0.35, ph:1.0, r:11, tx:as * 0.5, ty:3.0, tz:zA}, {th:-0.3, ph:1.1, r:14, tx:as, ty:2.0, tz:zB}, {th:0.1, ph:1.05, r:9, tx:as, ty:1.6, tz:zB}, {th:0.45, ph:1.0, r:20, tx:as * 0.5, ty:1.8, tz:zB}, {th:0.5, ph:1.0, r:31, tx:0, ty:1.8, tz:mz}][st];
 }
-function setCap(st) { const el = document.getElementById("cap"); el.innerHTML = `<small>${DTX[lang][st]}</small>${demoText(st)}`; el.style.display = "block"; }
+const DSPD = [0.55, 0.45, 0.3, 0.2, 1.6, 0.25, 0.7, 0];
+function setCap(st) { const el = document.getElementById("cap"); el.innerHTML = `<div class="dots">${DSPD.map((_, i) => `<i class="${i < st ? "d" : i === st ? "c" : ""}"></i>`).join("")}</div><small>${st + 1}/${DSPD.length} · ${DTX[lang][st]}</small>${demoText(st)}`; el.style.display = "block";
+  if (window.speechSynthesis && AU.on) { try { const u = new SpeechSynthesisUtterance(el.textContent.replace(/^[\d/ ·]+/, "").replace(/⏩/g, "")); u.lang = lang === "el" ? "el-GR" : "en-US"; u.rate = 1.0; u.volume = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} } }
 function startDemo() {
   if (LIVE.on) stopLive(true); if (walk.on) exitWalk(); if (WI.open) toggleWi();
-  DEMO.on = true; DEMO.step = -1; tour = false; syncTour(); mode = "S"; setMode("S"); t = D.t_warn - 19; playing = true; speedMul = 0.42; tl.value = t; syncPlay(); closePanel();
+  DEMO.on = true; DEMO.step = -1; DEMO.spd = 0.5; tour = false; syncTour(); mode = "S"; setMode("S"); t = CHT()[0]; playing = true; speedMul = 0.5; tl.value = t; syncPlay(); closePanel();
   document.body.classList.add("demo"); buildUI(); hud();
+  if (!DEMO.rings) { DEMO.rings = worlds.slice(0, 2).map((w) => { const r = new THREE.Mesh(new THREE.RingGeometry(1.55, 1.8, 56), new THREE.MeshBasicMaterial({color:0x22d3ee, transparent:true, opacity:0.8, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide})); r.rotation.x = -Math.PI / 2; r.position.set(XS[1], 0.08, 0); r.visible = false; w.grp.add(r); return r; }); }
 }
 function stopDemo() {
-  DEMO.on = false; document.body.classList.remove("demo"); document.getElementById("cap").style.display = "none"; speedMul = 1; playing = false; syncPlay();
+  DEMO.on = false; document.body.classList.remove("demo"); document.getElementById("cap").style.display = "none"; speedMul = 1; playing = false; syncPlay(); try { speechSynthesis.cancel(); } catch (e) {}
+  if (DEMO.rings) DEMO.rings.forEach((r) => { r.visible = false; });
   mode = "A"; setMode("A"); t = 185; tl.value = t; cam.th = 0; buildUI(); hud();
 }
+function demoNext() { if (!DEMO.on) return; const T = CHT(), n = Math.min(DEMO.step + 1, T.length - 1); t = T[n] + 0.05; tl.value = t; }
 function demoFrame(dt) {
   if (!DEMO.on || !worlds.length) return;
-  const st = t >= D.H - 0.01 ? 5 : t >= D.t_fail ? 4 : t >= D.t_order + 3 ? 3 : t >= D.t_order ? 2 : t >= D.t_warn ? 1 : 0;
-  if (st !== DEMO.step) { DEMO.step = st; DEMO.goal = demoGoal(st); setCap(st); if (st === 5) { playing = false; syncPlay(); DEMO.endAt = performance.now() + 11000; } }
-  const g = DEMO.goal, k = Math.min(1, dt * 1.7); ["th", "ph", "r", "tx", "ty", "tz"].forEach((p) => { cam[p] += (g[p] - cam[p]) * k; });
-  if (st === 5 && performance.now() > DEMO.endAt) stopDemo();
+  const T = CHT(); let st = 0; for (let i = 0; i < T.length; i++) if (t >= T[i]) st = i;
+  if (st !== DEMO.step) { DEMO.step = st; DEMO.goal = demoGoal(st); setCap(st); if (st === 7) { playing = false; syncPlay(); DEMO.endAt = performance.now() + 16000; } }
+  DEMO.spd = DSPD[st]; speedMul += (DEMO.spd - speedMul) * Math.min(1, dt * 2.5);
+  const g = DEMO.goal, k = 1 - Math.exp(-dt * 1.6), dr = Math.sin(performance.now() / 5200) * (st === 7 ? 0.06 : 0.09);
+  ["ph", "r", "tx", "ty", "tz"].forEach((p) => { cam[p] += (g[p] - cam[p]) * k; }); cam.th += (g.th + dr - cam.th) * k;
+  if (DEMO.rings) { const pul = 1 + 0.08 * Math.sin(performance.now() / 180), lvB = lv(worlds[1], 1, t)[1];
+    DEMO.rings[0].visible = st >= 2 && st <= 3; DEMO.rings[1].visible = st >= 4 && st <= 6; DEMO.rings.forEach((r) => r.scale.setScalar(pul));
+    DEMO.rings[0].material.color.setHex(st === 3 ? 0xf59e0b : 0x22d3ee); DEMO.rings[1].material.color.setHex(lvB === "fail" ? 0xef4444 : lvB === "alarm" ? 0xf97316 : 0xfacc15); }
+  if (st === 7 && performance.now() > DEMO.endAt) stopDemo();
 }
 document.getElementById("demox").onclick = () => stopDemo();
+document.getElementById("demonext").onclick = demoNext;
+addEventListener("keydown", (e) => { if (DEMO.on && (e.key === "ArrowRight" || e.key === " ")) { e.preventDefault(); demoNext(); } });
 
 // ---------- κύκλος ζωής ----------
 function resize() { renderer.setSize(innerWidth, innerHeight, false); if (composer) composer.setSize(innerWidth, innerHeight); showRot(); }

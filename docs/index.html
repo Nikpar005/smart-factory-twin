@@ -180,7 +180,7 @@ const PRESETS = {
   medium:{ao:false, reflect:false, shadows:true,  post:true,  bloom:false, msaa:2, env:true,  particles:true,  shafts:false, scale:1,    shadowRes:1024},
   high:  {ao:true, reflect:false, shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:1,    shadowRes:2048},
   ultra: {ao:true, reflect:true, shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:1.5,  shadowRes:4096},
-  rtx:   {ao:true, reflect:true, shadows:true,  post:true,  bloom:true,  msaa:8, env:true,  particles:true,  shafts:true,  scale:2.0,  shadowRes:4096}};
+  rtx:   {ao:true, reflect:true, shadows:true,  post:true,  bloom:true,  msaa:4, env:true,  particles:true,  shafts:true,  scale:2.0,  shadowRes:4096}};
 let S = Object.assign({preset:LOW ? "low" : "auto", fps:false, vrScale:1.0, depth:0.1, dist:0.8, lens:0, vfov:72, vrv:4, vhud:false, snap:true, tp:false, pred:30, sharp:0.55, cal:false, dyn:true, rumble:true, padDz:0.16, padSens:1}, PRESETS[MOBILE ? "medium" : "high"]);
 try { const sv = JSON.parse(localStorage.getItem("sft3d") || "null"); if (sv && !LOW) { if (sv.vrv === 3) { delete sv.vrScale; } else if (sv.vrv !== 4) { delete sv.lens; delete sv.depth; delete sv.dist; delete sv.vfov; delete sv.vrScale; } sv.vrv = 4; Object.assign(S, sv); } } catch (e) {}
 if (PRESETS[Q.get("q")]) S.preset = Q.get("q");
@@ -189,7 +189,8 @@ const DYN = {k:1, good:0, hz:60};
 try { const gl0 = document.createElement("canvas").getContext("webgl2") || document.createElement("canvas").getContext("webgl"), ex = gl0 && gl0.getExtension("WEBGL_debug_renderer_info"); GPU = ex ? gl0.getParameter(ex.UNMASKED_RENDERER_WEBGL) : "";
   if (!MOBILE) { if (/SwiftShader|llvmpipe|Basic Render|Software/i.test(GPU)) autoLevel = "low"; else if (/RTX\s*(20|30|40|50)|RX\s*(6[6-9]|7|9)\d{2}|Arc\s*A[5-7]|Apple M[2-9]|GTX\s*(1080|16[6-9])/i.test(GPU)) autoLevel = "rtx"; else if (/NVIDIA|GeForce|Radeon RX|Apple M/i.test(GPU)) autoLevel = "ultra"; } } catch (e) {}
 const saveS = () => { try { localStorage.setItem("sft3d", JSON.stringify(S)); } catch (e) {} };
-const effective = () => S.preset === "auto" ? Object.assign({}, S, PRESETS[autoLevel]) : (S.preset === "custom" ? S : Object.assign({}, S, PRESETS[S.preset]));
+const BLK = {n:0, fix:0, done:false};
+const effective = () => { const e = S.preset === "auto" ? Object.assign({}, S, PRESETS[autoLevel]) : (S.preset === "custom" ? Object.assign({}, S) : Object.assign({}, S, PRESETS[S.preset])); if (BLK.msaaOff) e.msaa = 0; if (BLK.noPost) { e.post = false; e.ao = false; e.bloom = false; } return e; };
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:"high-performance"});
 let PR = Math.min(window.devicePixelRatio || 1, MOBILE ? 1.5 : 2); const PR0 = PR;
 renderer.setPixelRatio(PR);
@@ -260,6 +261,7 @@ const GradeShader = {
       col += (fract(sin(dot(vUv*(1.0+time), vec2(12.9898,78.233)))*43758.5453)-0.5)*0.012; gl_FragColor = vec4(col, 1.0); }`
 };
 let bloomPass = null;
+renderer.domElement.addEventListener("webglcontextlost", (e) => { e.preventDefault(); try { S.preset = "high"; saveS(); } catch (_) {} setTimeout(() => location.reload(), 600); });
 function initComposer() {
   if (composer) { try { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); } catch (e) {} composer = null; }
   if (!G.post || !THREE.EffectComposer) return;
@@ -268,7 +270,7 @@ function initComposer() {
     const opts = {type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, format: THREE.RGBAFormat};
     const w = Math.floor(innerWidth * PR), h = Math.floor(innerHeight * PR);
     const rt = gl2 && G.msaa > 0 ? new THREE.WebGLMultisampleRenderTarget(w, h, opts) : new THREE.WebGLRenderTarget(w, h, opts);
-    if (gl2 && G.msaa > 0) rt.samples = G.msaa;
+    if (gl2 && G.msaa > 0) rt.samples = Math.min(w * h > 4.5e6 ? Math.min(G.msaa, 4) : G.msaa, renderer.capabilities.maxSamples || 4, 4);
     composer = new THREE.EffectComposer(renderer, rt); composer.setPixelRatio(PR);
     composer.addPass(new THREE.RenderPass(scene, camera));
     if (G.ao && THREE.SAOPass) { const sao = new THREE.SAOPass(scene, camera, false, true); Object.assign(sao.params, {saoBias:0.6, saoIntensity:0.012, saoScale:6, saoKernelRadius:28, saoBlur:true, saoBlurRadius:6, saoBlurStdDev:3, saoBlurDepthCutoff:0.01}); composer.addPass(sao); }
@@ -286,7 +288,8 @@ function applySettings() {
   scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
   if (typeof dust !== "undefined") dust.visible = G.particles;
   if (typeof worlds !== "undefined") worlds.forEach((w) => w.cones.forEach((c) => { c.visible = G.shafts; }));
-  PR = Math.min(PR0 * G.scale * (S.dyn ? DYN.k : 1), 3.2); renderer.setPixelRatio(PR);
+  { const want = PR0 * G.scale * (S.dyn ? DYN.k : 1), cap = Math.sqrt((MOBILE ? 2.2e6 : 6.5e6) / Math.max(1, innerWidth * innerHeight)); PR = Math.max(Math.min(PR0, want), Math.min(want, cap, 3)); }
+  renderer.setPixelRatio(PR);
   initComposer(); resize(); saveS();
   document.getElementById("fps").style.display = S.fps && !vr ? "block" : "none";
   if (typeof buildSettings === "function") buildSettings();
@@ -1867,6 +1870,9 @@ function render() {
   renderer.setScissorTest(false); renderer.setRenderTarget(null); renderer.clear();
   camera.aspect = W / H_; camera.fov = walk.on ? walk.fov : (W / H_ < 1 ? 58 : 50); camera.updateProjectionMatrix();
   if (composer) { grade.uniforms.time.value = (time * 7) % 10; composer.render(); } else { renderer.setViewport(0, 0, W, H_); renderer.render(scene, camera); }
+  if (!BLK.done && ++BLK.n === 90) { BLK.n = 0; try { const gl = renderer.getContext(), cw = gl.drawingBufferWidth, ch = gl.drawingBufferHeight, px = new Uint8Array(4); let sum = 0;
+      for (let a = 1; a < 6; a++) for (let b = 1; b < 4; b++) { gl.readPixels(Math.floor(cw * a / 6), Math.floor(ch * b / 4), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); sum += px[0] + px[1] + px[2]; }
+      if (sum === 0) { BLK.fix++; if (BLK.fix === 1 && G.msaa > 0) { BLK.msaaOff = true; } else if (BLK.fix <= 2 && G.post) { BLK.noPost = true; } else BLK.done = true; applySettings(); padToast(lang === "el" ? "⚠ Μαύρη εικόνα: μείωσα τα εφέ αυτόματα" : "⚠ Black frame detected: lowered effects automatically", 6000); } else BLK.done = true; } catch (e) { BLK.done = true; } }
   if (shotReq) { shotReq = 0; try { const a = document.createElement('a'); a.download = 'smart-factory-twin-' + mode + '-t' + Math.round(t) + '.png'; a.href = renderer.domElement.toDataURL('image/png'); a.click(); } catch (e) {} }
   requestAnimationFrame(render);
 }
